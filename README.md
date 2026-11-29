@@ -10,6 +10,8 @@ Laboratório interativo de álgebra linear e computação gráfica. A aplicaçã
 - **Bézier cúbica:** quatro pontos de controle.
 - **Pesos de Bernstein:** valores, contribuições e soma dos pesos para o parâmetro `t`.
 - **De Casteljau:** níveis de interpolação, resultado e comparação numérica com Bernstein.
+- **Forma matricial:** avaliação de Bézier dos graus 1 a 3 com `T · M · G` e comparação entre Bernstein, De Casteljau e matrizes.
+- **Transformações afins:** translação, rotação, escala e reflexões 2D em coordenadas homogêneas, com pivô na origem ou no centroide e prévia reversível.
 
 Em todos os modos, é possível alterar coordenadas e `t`. Cada modo mantém seus próprios pontos ao alternar entre demonstrações. Os controles podem ser editados nos campos numéricos ou arrastados no Canvas com mouse, toque ou caneta digital. A construção de De Casteljau pode ser ligada ou desligada sem ocultar a curva principal. O Canvas desenha a curva a partir de pontos calculados pelas funções matemáticas, sem usar `quadraticCurveTo` ou `bezierCurveTo`.
 
@@ -36,7 +38,7 @@ Os testes Vitest cobrem operações vetoriais, conversões cartesianas, LERP, po
 
 ## Organização do código
 
-- `src/mathematics/`: funções puras de vetores, interpolação, Bernstein, Bézier, De Casteljau e comparação numérica.
+- `src/mathematics/`: funções puras de vetores, interpolação, Bernstein, Bézier, De Casteljau, matrizes, transformações e comparação numérica.
 - `src/graphics/`: conversão de coordenadas e seleção de pontos em pixels CSS.
 - `src/components/`: Canvas, controles dos modos, painel matemático e comparação de algoritmos.
 - `src/types/`: tipos geométricos e modos de curva.
@@ -54,3 +56,5 @@ Os testes Vitest cobrem operações vetoriais, conversões cartesianas, LERP, po
 - [Etapa 09 — Polinômios de Bernstein](docs/09-polinomios-de-bernstein.md)
 - [Etapa 10 — Algoritmo de De Casteljau](docs/10-algoritmo-de-casteljau.md)
 - [Etapa 11 — Manipulação de pontos de controle](docs/11-manipulacao-pontos-controle.md)
+- [Etapa 12 — Representação matricial](docs/12-representacao-matricial.md)
+- [Etapa 13 — Transformações geométricas](docs/13-transformacoes-geometricas.md)

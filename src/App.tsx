@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import BezierCanvas from './components/BezierCanvas';
+import CollapsiblePanel from './components/CollapsiblePanel';
 import CurveControls from './components/CurveControls';
 import DeCasteljauPanel from './components/DeCasteljauPanel';
+import MatrixPanel from './components/MatrixPanel';
 import MathPanel from './components/MathPanel';
+import TransformationPanel, { type TransformDraft } from './components/TransformationPanel';
 import { bernsteinWeights } from './mathematics/bernstein';
 import { compareCurveEvaluations } from './mathematics/curveComparison';
 import {
@@ -15,9 +18,36 @@ import {
 } from './mathematics/bezier';
 import { deCasteljauLevels, evaluateDeCasteljau } from './mathematics/deCasteljau';
 import { lerp } from './mathematics/interpolation';
+import { evaluateBezierMatrix } from './mathematics/bezierMatrix';
+import {
+  composeTransformations,
+  reflectionXMatrix,
+  reflectionYMatrix,
+  rotationMatrix,
+  scaleMatrix,
+  transformControlPoints,
+  transformPoint,
+  translationMatrix,
+} from './mathematics/transformations';
 import type { CurveMode } from './types/bezier';
 import type { Point2D } from './types/geometry';
 import './App.css';
+
+type PanelId = 'fundamentals' | 'decasteljau' | 'matrix' | 'transformations' | null;
+
+const IDENTITY_TRANSFORM: TransformDraft = {
+  dx: '0', dy: '0', angle: '0', sx: '1', sy: '1',
+  reflectX: false, reflectY: false, pivot: 'origin',
+};
+
+function centroid(points: readonly Point2D[]): Point2D {
+  return points.reduce((sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }), { x: 0, y: 0 });
+}
+
+function isTransformValid(draft: TransformDraft): boolean {
+  return [draft.dx, draft.dy, draft.angle, draft.sx, draft.sy]
+    .every((value) => value.trim() !== '' && Number.isFinite(Number(value)));
+}
 
 const DEFAULT_CONTROL_POINTS = {
   interpolation: [{ x: -6, y: -2 }, { x: 6, y: 3 }],
@@ -70,6 +100,8 @@ function App() {
   const [t, setT] = useState(0.5);
   const [showDeCasteljau, setShowDeCasteljau] = useState(false);
   const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
+  const [transformDraft, setTransformDraft] = useState<TransformDraft>({ ...IDENTITY_TRANSFORM });
+  const [openPanel, setOpenPanel] = useState<PanelId>('fundamentals');
 
   const controlPoints = pointsByMode[mode];
   const inputValues = inputsByMode[mode];
@@ -78,6 +110,9 @@ function App() {
   const casteljauLevels = deCasteljauLevels(controlPoints, t);
   const casteljauPoint = evaluateDeCasteljau(controlPoints, t);
   const curveComparison = compareCurveEvaluations(bernsteinPoint, casteljauPoint, controlPoints);
+  const matrixPoint = evaluateBezierMatrix(controlPoints, t);
+  const matrixComparison = compareCurveEvaluations(bernsteinPoint, matrixPoint, controlPoints);
+  const casteljauMatrixComparison = compareCurveEvaluations(casteljauPoint, matrixPoint, controlPoints);
   const weights = bernsteinWeights(controlPoints.length - 1, t);
   const samples = mode === 'interpolation'
     ? Array.from({ length: DEFAULT_BEZIER_SEGMENTS + 1 }, (_, index) =>
@@ -85,6 +120,29 @@ function App() {
     : sampleBezier(controlPoints, DEFAULT_BEZIER_SEGMENTS);
   const hasInvalidInput = inputValues.some(
     (value) => value.trim() === '' || !Number.isFinite(Number(value)),
+  );
+  const transformValid = isTransformValid(transformDraft);
+  const pivot = transformDraft.pivot === 'centroid' ? centroid(controlPoints) : { x: 0, y: 0 };
+  const transformMatrix = transformValid
+    ? composeTransformations(
+      ...(transformDraft.reflectX ? [reflectionXMatrix()] : []),
+      ...(transformDraft.reflectY ? [reflectionYMatrix()] : []),
+      scaleMatrix(Number(transformDraft.sx), Number(transformDraft.sy), pivot),
+      rotationMatrix(Number(transformDraft.angle) * Math.PI / 180, pivot),
+      translationMatrix(Number(transformDraft.dx), Number(transformDraft.dy)),
+    )
+    : composeTransformations();
+  const transformedPoints = transformValid ? transformControlPoints(transformMatrix, controlPoints) : controlPoints;
+  const transformedCurvePoint = evaluateMode(mode, transformedPoints, t);
+  const transformedDirectPoint = transformValid ? transformPoint(transformMatrix, curvePoint) : curvePoint;
+  const invarianceComparison = compareCurveEvaluations(transformedCurvePoint, transformedDirectPoint, transformedPoints);
+  const transformedSamples = mode === 'interpolation'
+    ? Array.from({ length: DEFAULT_BEZIER_SEGMENTS + 1 }, (_, index) => lerp(transformedPoints[0]!, transformedPoints[1]!, index / DEFAULT_BEZIER_SEGMENTS))
+    : sampleBezier(transformedPoints, DEFAULT_BEZIER_SEGMENTS);
+  const hasTransformPreview = transformValid && (
+    Number(transformDraft.dx) !== 0 || Number(transformDraft.dy) !== 0
+    || Number(transformDraft.angle) !== 0 || Number(transformDraft.sx) !== 1
+    || Number(transformDraft.sy) !== 1 || transformDraft.reflectX || transformDraft.reflectY
   );
 
   function handleCoordinateChange(valueIndex: number, value: string) {
@@ -132,6 +190,26 @@ function App() {
     setInputsByMode((current) => ({ ...current, [mode]: pointInputs(mode) }));
     setT(0.5);
     setSelectedPointIndex(null);
+    setTransformDraft({ ...IDENTITY_TRANSFORM });
+  }
+
+  function updateTransformDraft(key: keyof TransformDraft, value: string | boolean) {
+    setTransformDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  function applyTransform() {
+    if (!transformValid) return;
+    setPointsByMode((current) => ({ ...current, [mode]: transformedPoints.map((point) => ({ ...point })) }));
+    setInputsByMode((current) => ({
+      ...current,
+      [mode]: transformedPoints.flatMap((point) => [String(point.x), String(point.y)]),
+    }));
+    setTransformDraft({ ...IDENTITY_TRANSFORM });
+    setSelectedPointIndex(null);
+  }
+
+  function togglePanel(panel: PanelId) {
+    setOpenPanel((current) => current === panel ? null : panel);
   }
 
   return (
@@ -143,7 +221,7 @@ function App() {
         </a>
         <div className="stage-label">
           <span className="status-dot" aria-hidden="true" />
-          ETAPAS 04–11 <span className="stage-divider">/</span> CURVAS DE BÉZIER
+          ETAPAS 04–13 <span className="stage-divider">/</span> CURVAS DE BÉZIER
         </div>
       </header>
 
@@ -152,14 +230,16 @@ function App() {
           <p className="eyebrow">ÁLGEBRA LINEAR · COMPUTAÇÃO GRÁFICA</p>
           <h1 id="page-title">Dos pesos de Bernstein à curva.</h1>
           <p className="intro-copy">
-            Compare interpolação linear e curvas de Bézier lineares, quadráticas
-            e cúbicas. Edite os pontos de controle e acompanhe B(t) e seus pesos.
+            Explore interpolação, curvas de Bézier e suas formas algébricas. Compare
+            Bernstein, De Casteljau e matrizes; aplique transformações afins em 2D.
           </p>
         </section>
 
         <BezierCanvas
           mode={mode}
           controlPoints={controlPoints}
+          previewControlPoints={hasTransformPreview ? transformedPoints : undefined}
+          previewCurveSamples={hasTransformPreview ? transformedSamples : undefined}
           curveSamples={samples}
           curvePoint={curvePoint}
           deCasteljauLevels={casteljauLevels}
@@ -185,26 +265,25 @@ function App() {
           onRestore={restoreCurrentMode}
         />
 
-        <MathPanel
-          mode={mode}
-          controlPoints={controlPoints}
-          t={t}
-          weights={weights}
-          curvePoint={curvePoint}
-        />
-
-        <DeCasteljauPanel
-          levels={casteljauLevels}
-          t={t}
-          bernsteinPoint={bernsteinPoint}
-          deCasteljauPoint={casteljauPoint}
-          comparison={curveComparison}
-        />
+        <nav className="panel-navigation" aria-label="Painéis de aprendizagem">
+          <CollapsiblePanel id="fundamentals" title="Fundamentos e Bernstein" eyebrow="CURVA ORIGINAL" expanded={openPanel === 'fundamentals'} onToggle={() => togglePanel('fundamentals')}>
+            <MathPanel mode={mode} controlPoints={controlPoints} t={t} weights={weights} curvePoint={curvePoint} />
+          </CollapsiblePanel>
+          <CollapsiblePanel id="decasteljau" title="De Casteljau e comparação" eyebrow="MÉTODOS DE AVALIAÇÃO" expanded={openPanel === 'decasteljau'} onToggle={() => togglePanel('decasteljau')}>
+            <DeCasteljauPanel levels={casteljauLevels} t={t} bernsteinPoint={bernsteinPoint} deCasteljauPoint={casteljauPoint} matrixPoint={matrixPoint} comparison={curveComparison} matrixComparison={matrixComparison} casteljauMatrixComparison={casteljauMatrixComparison} />
+          </CollapsiblePanel>
+          <CollapsiblePanel id="matrix" title="Representação matricial" eyebrow="T · M · G" expanded={openPanel === 'matrix'} onToggle={() => togglePanel('matrix')}>
+            <MatrixPanel controlPoints={controlPoints} t={t} result={matrixPoint} />
+          </CollapsiblePanel>
+          <CollapsiblePanel id="transformations" title="Transformações geométricas" eyebrow="PRÉVIA AFIM" expanded={openPanel === 'transformations'} onToggle={() => togglePanel('transformations')}>
+            <TransformationPanel draft={transformDraft} matrix={transformMatrix} transformedPoints={transformedPoints} transformedCurvePoint={transformedCurvePoint} transformedDirectPoint={transformedDirectPoint} invariance={invarianceComparison} valid={transformValid} onChange={updateTransformDraft} onApply={applyTransform} onReset={() => setTransformDraft({ ...IDENTITY_TRANSFORM })} />
+          </CollapsiblePanel>
+        </nav>
 
         <section className="concept-strip" aria-label="Conceitos das curvas de Bézier">
           <article><span className="concept-number">01</span><div><h3>Pontos de controle</h3><p>Definem a forma e o grau da curva.</p></div></article>
           <article><span className="concept-number">02</span><div><h3>Pesos de Bernstein</h3><p>Distribuem a contribuição de cada ponto conforme t.</p></div></article>
-          <article><span className="concept-number">03</span><div><h3>Combinação convexa</h3><p>Os pesos não negativos somam 1 em [0,1].</p></div></article>
+          <article><span className="concept-number">03</span><div><h3>Invariância afim</h3><p>Transformar a curva equivale a transformar seus controles.</p></div></article>
         </section>
       </div>
 

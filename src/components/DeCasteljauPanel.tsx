@@ -6,7 +6,10 @@ interface DeCasteljauPanelProps {
   t: number;
   bernsteinPoint: Point2D;
   deCasteljauPoint: Point2D;
+  matrixPoint: Point2D;
   comparison: CurveComparison;
+  matrixComparison: CurveComparison;
+  casteljauMatrixComparison: CurveComparison;
 }
 
 function formatNumber(value: number): string {
@@ -33,7 +36,10 @@ export default function DeCasteljauPanel({
   t,
   bernsteinPoint,
   deCasteljauPoint,
+  matrixPoint,
   comparison,
+  matrixComparison,
+  casteljauMatrixComparison,
 }: DeCasteljauPanelProps) {
   const finalLevelIndex = levels.length - 1;
   return (
@@ -54,14 +60,17 @@ export default function DeCasteljauPanel({
       <div className="comparison-grid">
         <div className="comparison-value"><span>Bernstein</span><strong>({formatNumber(bernsteinPoint.x)}, {formatNumber(bernsteinPoint.y)})</strong></div>
         <div className="comparison-value"><span>De Casteljau</span><strong>({formatNumber(deCasteljauPoint.x)}, {formatNumber(deCasteljauPoint.y)})</strong></div>
+        <div className="comparison-value"><span>Matriz</span><strong>({formatNumber(matrixPoint.x)}, {formatNumber(matrixPoint.y)})</strong></div>
         <div className="comparison-value"><span>Distância euclidiana</span><strong>{formatNumber(comparison.distance)}</strong></div>
+        <div className="comparison-value"><span>Distância Bernstein–matriz</span><strong>{formatNumber(matrixComparison.distance)}</strong></div>
+        <div className="comparison-value"><span>Distância De Casteljau–matriz</span><strong>{formatNumber(casteljauMatrixComparison.distance)}</strong></div>
         <div className="comparison-value"><span>Tolerância abs. + rel.</span><strong>{formatNumber(comparison.tolerance)}</strong></div>
       </div>
-      <p className={`equivalence-status ${comparison.equivalent ? 'is-equivalent' : 'is-different'}`}>
-        <span aria-hidden="true">{comparison.equivalent ? '✓' : '!'}</span>
-        {comparison.equivalent
-          ? 'Resultados equivalentes dentro da tolerância numérica.'
-          : 'Resultados diferentes além da tolerância numérica.'}
+      <p className={`equivalence-status ${comparison.equivalent && matrixComparison.equivalent && casteljauMatrixComparison.equivalent ? 'is-equivalent' : 'is-different'}`}>
+        <span aria-hidden="true">{comparison.equivalent && matrixComparison.equivalent && casteljauMatrixComparison.equivalent ? '✓' : '!'}</span>
+        {comparison.equivalent && matrixComparison.equivalent && casteljauMatrixComparison.equivalent
+          ? 'Os três métodos são equivalentes dentro da tolerância numérica.'
+          : 'Há resultados diferentes além da tolerância numérica.'}
       </p>
 
       <details className="levels-details">

@@ -9,6 +9,8 @@ interface BezierCanvasProps {
   scale?: number;
   mode: CurveMode;
   controlPoints: readonly Point2D[];
+  previewControlPoints?: readonly Point2D[];
+  previewCurveSamples?: readonly Point2D[];
   curveSamples: readonly Point2D[];
   curvePoint: Point2D;
   deCasteljauLevels: readonly (readonly Point2D[])[];
@@ -150,6 +152,36 @@ function drawCurve(
   context.stroke();
 }
 
+function drawPreviewGeometry(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  points: readonly Point2D[],
+  samples: readonly Point2D[],
+): void {
+  if (points.length < 2) return;
+  context.strokeStyle = '#ed947e';
+  context.lineWidth = 1.5;
+  context.setLineDash([4, 4]);
+  context.beginPath();
+  points.forEach((point, index) => {
+    const canvasPoint = mathToCanvas(point, config);
+    if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+    else context.lineTo(canvasPoint.x, canvasPoint.y);
+  });
+  context.stroke();
+  context.setLineDash([]);
+  context.strokeStyle = '#ed947e';
+  context.lineWidth = 2;
+  context.beginPath();
+  samples.forEach((point, index) => {
+    const canvasPoint = mathToCanvas(point, config);
+    if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+    else context.lineTo(canvasPoint.x, canvasPoint.y);
+  });
+  context.stroke();
+  points.forEach((point, index) => drawPoint(context, config, point, `F(P${index})`, '#ed947e', 4));
+}
+
 function drawDirectionArrow(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
@@ -272,6 +304,8 @@ export default function BezierCanvas({
   scale = DEFAULT_SCALE,
   mode,
   controlPoints,
+  previewControlPoints,
+  previewCurveSamples,
   curveSamples,
   curvePoint,
   deCasteljauLevels: levels,
@@ -321,7 +355,10 @@ export default function BezierCanvas({
       selectedPointIndex,
       t,
     );
-  }, [controlPoints, curvePoint, curveSamples, levels, mode, scale, selectedPointIndex, showDeCasteljau, size, t]);
+    if (previewControlPoints && previewCurveSamples) {
+      drawPreviewGeometry(context, config, previewControlPoints, previewCurveSamples);
+    }
+  }, [controlPoints, curvePoint, curveSamples, levels, mode, previewControlPoints, previewCurveSamples, scale, selectedPointIndex, showDeCasteljau, size, t]);
 
   useEffect(() => {
     const drag = dragRef.current;
@@ -417,6 +454,7 @@ export default function BezierCanvas({
       </div>
       <div className="canvas-footer" aria-live="polite">
         <span className="footer-hint">{isDragging ? 'Arraste para mover o ponto' : 'Arraste os pontos de controle'}</span>
+        <span className="canvas-legend"><i className="legend-original" />Original <i className="legend-preview" />Prévia F</span>
         <span className="cursor-coordinate">
           {cursor ? `x: ${formatCoordinate(cursor.x)} · y: ${formatCoordinate(cursor.y)}` : 'x: — · y: —'}
         </span>
