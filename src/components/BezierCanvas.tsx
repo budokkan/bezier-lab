@@ -1,23 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { canvasToMath, mathToCanvas } from '../graphics/coordinateSystem';
+import { clampCanvasPoint, findControlPointAtPosition } from '../graphics/pointerInteraction';
+import type { CurveMode } from '../types/bezier';
 import type { CoordinateSystemConfig, Point2D } from '../types/geometry';
 
 interface BezierCanvasProps {
   scale?: number;
-  pointA: Point2D;
-  pointB: Point2D;
-  interpolatedPoint: Point2D;
+  mode: CurveMode;
+  controlPoints: readonly Point2D[];
+  curveSamples: readonly Point2D[];
+  curvePoint: Point2D;
+  deCasteljauLevels: readonly (readonly Point2D[])[];
+  showDeCasteljau: boolean;
+  selectedPointIndex: number | null;
+  t: number;
+  onControlPointChange: (index: number, point: Point2D) => void;
+  onSelectedPointChange: (index: number | null) => void;
 }
 
 const DEFAULT_SCALE = 40;
+const POINT_DRAG_INSET = 8;
+const LEVEL_COLORS = ['#f0b86a', '#a98afb', '#78d7a5', '#ed947e'];
 
 function getGridStep(scale: number): number {
   const target = 56 / scale;
   const magnitude = 10 ** Math.floor(Math.log10(target));
   const normalized = target / magnitude;
   const factor = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-
   return factor * magnitude;
 }
 
@@ -29,9 +39,6 @@ function formatCoordinate(value: number): string {
 function drawCoordinatePlane(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
-  pointA: Point2D,
-  pointB: Point2D,
-  interpolatedPoint: Point2D,
 ): void {
   const { width, height, scale } = config;
   const origin = mathToCanvas({ x: 0, y: 0 }, config);
@@ -99,91 +106,195 @@ function drawCoordinatePlane(
     context.beginPath();
     context.arc(origin.x, origin.y, 3.5, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = '#f0b86a';
     context.textAlign = 'left';
     context.textBaseline = 'top';
     context.fillText('(0, 0)', origin.x + 8, origin.y + 8);
   }
+}
 
-  const canvasA = mathToCanvas(pointA, config);
-  const canvasB = mathToCanvas(pointB, config);
+function drawControlPolygon(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  controlPoints: readonly Point2D[],
+): void {
+  if (controlPoints.length < 2) return;
+  context.strokeStyle = '#73869b';
+  context.lineWidth = 1.5;
+  context.setLineDash([6, 5]);
+  context.beginPath();
+  controlPoints.forEach((point, index) => {
+    const canvasPoint = mathToCanvas(point, config);
+    if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+    else context.lineTo(canvasPoint.x, canvasPoint.y);
+  });
+  context.stroke();
+  context.setLineDash([]);
+}
 
+function drawCurve(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  samples: readonly Point2D[],
+): void {
+  if (samples.length < 2) return;
+  context.strokeStyle = '#65c9d5';
+  context.lineWidth = 3;
   context.lineCap = 'round';
   context.lineJoin = 'round';
-  context.strokeStyle = '#557487';
+  context.beginPath();
+  samples.forEach((point, index) => {
+    const canvasPoint = mathToCanvas(point, config);
+    if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+    else context.lineTo(canvasPoint.x, canvasPoint.y);
+  });
+  context.stroke();
+}
+
+function drawDirectionArrow(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  start: Point2D,
+  end: Point2D,
+): void {
+  const a = mathToCanvas(start, config);
+  const b = mathToCanvas(end, config);
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  const headLength = 11;
+  context.strokeStyle = '#f0b86a';
   context.lineWidth = 2;
   context.beginPath();
-  context.moveTo(canvasA.x, canvasA.y);
-  context.lineTo(canvasB.x, canvasB.y);
+  context.moveTo(b.x, b.y);
+  context.lineTo(b.x - headLength * Math.cos(angle - Math.PI / 6), b.y - headLength * Math.sin(angle - Math.PI / 6));
+  context.moveTo(b.x, b.y);
+  context.lineTo(b.x - headLength * Math.cos(angle + Math.PI / 6), b.y - headLength * Math.sin(angle + Math.PI / 6));
   context.stroke();
-
-  // The arrow overlays the segment to show the direction of the displacement AB.
-  const angle = Math.atan2(canvasB.y - canvasA.y, canvasB.x - canvasA.x);
-  const headLength = 11;
-  context.strokeStyle = '#65c9d5';
-  context.lineWidth = 2.5;
-  context.beginPath();
-  context.moveTo(canvasA.x, canvasA.y);
-  context.lineTo(canvasB.x, canvasB.y);
-  context.lineTo(
-    canvasB.x - headLength * Math.cos(angle - Math.PI / 6),
-    canvasB.y - headLength * Math.sin(angle - Math.PI / 6),
-  );
-  context.moveTo(canvasB.x, canvasB.y);
-  context.lineTo(
-    canvasB.x - headLength * Math.cos(angle + Math.PI / 6),
-    canvasB.y - headLength * Math.sin(angle + Math.PI / 6),
-  );
-  context.stroke();
-
-  const normalX = -Math.sin(angle);
-  const normalY = Math.cos(angle);
-  context.fillStyle = '#65c9d5';
+  context.fillStyle = '#f0b86a';
   context.font = '600 11px Inter, ui-sans-serif, system-ui, sans-serif';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(
-    'AB',
-    (canvasA.x + canvasB.x) / 2 + normalX * 13,
-    (canvasA.y + canvasB.y) / 2 + normalY * 13,
-  );
-
-  const drawPoint = (point: Point2D, label: string, color: string, offsetY: number) => {
-    const canvasPoint = mathToCanvas(point, config);
-    context.fillStyle = color;
-    context.beginPath();
-    context.arc(canvasPoint.x, canvasPoint.y, 5, 0, Math.PI * 2);
-    context.fill();
-    context.font = '600 12px Inter, ui-sans-serif, system-ui, sans-serif';
-    context.textAlign = 'left';
-    context.textBaseline = 'bottom';
-    context.fillStyle = '#e9f0f6';
-    context.fillText(`${label} (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)})`, canvasPoint.x + 9, canvasPoint.y + offsetY);
-  };
-
-  drawPoint(pointA, 'A', '#f0b86a', -7);
-  drawPoint(pointB, 'B', '#f0b86a', -7);
-  drawPoint(interpolatedPoint, 'P(t)', '#f0719b', 18);
+  context.fillText('AB', (a.x + b.x) / 2 - Math.sin(angle) * 13, (a.y + b.y) / 2 + Math.cos(angle) * 13);
 }
 
-export default function BezierCanvas({ scale = DEFAULT_SCALE, pointA, pointB, interpolatedPoint }: BezierCanvasProps) {
+function drawPoint(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  point: Point2D,
+  label: string,
+  color: string,
+  radius: number,
+  selected = false,
+): void {
+  const canvasPoint = mathToCanvas(point, config);
+  if (selected) {
+    context.strokeStyle = '#f7fbff';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(canvasPoint.x, canvasPoint.y, radius + 5, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.fillStyle = color;
+  context.beginPath();
+  context.arc(canvasPoint.x, canvasPoint.y, radius, 0, Math.PI * 2);
+  context.fill();
+  context.font = '600 12px Inter, ui-sans-serif, system-ui, sans-serif';
+  context.textAlign = 'left';
+  context.textBaseline = 'bottom';
+  context.fillStyle = '#e9f0f6';
+  context.fillText(
+    `${label} (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)})`,
+    canvasPoint.x + 9,
+    canvasPoint.y - 7,
+  );
+}
+
+function drawDeCasteljauConstruction(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  levels: readonly (readonly Point2D[])[],
+): void {
+  for (let levelIndex = 1; levelIndex < levels.length - 1; levelIndex += 1) {
+    const level = levels[levelIndex]!;
+    const color = LEVEL_COLORS[(levelIndex - 1) % LEVEL_COLORS.length]!;
+    const prefix = String.fromCharCode(80 + levelIndex);
+
+    context.strokeStyle = color;
+    context.lineWidth = 2;
+    context.setLineDash([]);
+    context.beginPath();
+    level.forEach((point, index) => {
+      const canvasPoint = mathToCanvas(point, config);
+      if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+      else context.lineTo(canvasPoint.x, canvasPoint.y);
+    });
+    context.stroke();
+
+    level.forEach((point, index) => {
+      drawPoint(context, config, point, `${prefix}${index}`, color, 4);
+    });
+  }
+}
+
+function drawCurveGeometry(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  mode: CurveMode,
+  controlPoints: readonly Point2D[],
+  curveSamples: readonly Point2D[],
+  curvePoint: Point2D,
+  levels: readonly (readonly Point2D[])[],
+  showDeCasteljau: boolean,
+  selectedPointIndex: number | null,
+  t: number,
+): void {
+  drawControlPolygon(context, config, controlPoints);
+  if (showDeCasteljau) drawDeCasteljauConstruction(context, config, levels);
+  drawCurve(context, config, curveSamples);
+
+  if (mode === 'interpolation') {
+    drawDirectionArrow(context, config, controlPoints[0]!, controlPoints[1]!);
+  }
+
+  controlPoints.forEach((point, index) => {
+    const label = mode === 'interpolation' ? (index === 0 ? 'A' : 'B') : `P${index}`;
+    drawPoint(context, config, point, label, '#f0b86a', 5, selectedPointIndex === index);
+  });
+  drawPoint(
+    context,
+    config,
+    curvePoint,
+    mode === 'interpolation' ? `P(${t.toFixed(2)})` : `B(${t.toFixed(2)})`,
+    '#f0719b',
+    6,
+  );
+}
+
+export default function BezierCanvas({
+  scale = DEFAULT_SCALE,
+  mode,
+  controlPoints,
+  curveSamples,
+  curvePoint,
+  deCasteljauLevels: levels,
+  showDeCasteljau,
+  selectedPointIndex,
+  t,
+  onControlPointChange,
+  onSelectedPointChange,
+}: BezierCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [cursor, setCursor] = useState<Point2D | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ pointerId: number; pointIndex: number; mode: CurveMode } | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
-      setSize({
-        width: entry.contentRect.width,
-        height: entry.contentRect.height,
-      });
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
-
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
@@ -192,45 +303,122 @@ export default function BezierCanvas({ scale = DEFAULT_SCALE, pointA, pointB, in
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context || size.width <= 0 || size.height <= 0) return;
-
     const pixelRatio = window.devicePixelRatio || 1;
     canvas.width = Math.round(size.width * pixelRatio);
     canvas.height = Math.round(size.height * pixelRatio);
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    drawCoordinatePlane(context, { width: size.width, height: size.height, scale }, pointA, pointB, interpolatedPoint);
-  }, [interpolatedPoint, pointA, pointB, scale, size]);
+    const config = { width: size.width, height: size.height, scale };
+    drawCoordinatePlane(context, config);
+    drawCurveGeometry(
+      context,
+      config,
+      mode,
+      controlPoints,
+      curveSamples,
+      curvePoint,
+      levels,
+      showDeCasteljau,
+      selectedPointIndex,
+      t,
+    );
+  }, [controlPoints, curvePoint, curveSamples, levels, mode, scale, selectedPointIndex, showDeCasteljau, size, t]);
 
-  function handlePointerMove(event: MouseEvent<HTMLCanvasElement>) {
+  useEffect(() => {
+    const drag = dragRef.current;
+    if (!drag || drag.mode === mode) return;
+    dragRef.current = null;
+    setIsDragging(false);
+    const canvas = canvasRef.current;
+    if (canvas?.hasPointerCapture(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
+  }, [mode]);
+
+  function getCanvasPosition(event: ReactPointerEvent<HTMLCanvasElement>): {
+    bounds: DOMRect;
+    config: CoordinateSystemConfig;
+    point: Point2D;
+  } {
     const bounds = event.currentTarget.getBoundingClientRect();
-    setCursor(canvasToMath(
-      { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
-      { width: bounds.width, height: bounds.height, scale },
-    ));
+    return {
+      bounds,
+      config: { width: bounds.width, height: bounds.height, scale },
+      point: { x: event.clientX - bounds.left, y: event.clientY - bounds.top },
+    };
   }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (dragRef.current && dragRef.current.pointerId !== event.pointerId) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const { config, point } = getCanvasPosition(event);
+    const pointIndex = findControlPointAtPosition(
+      point,
+      controlPoints,
+      config,
+      selectedPointIndex,
+    );
+    if (pointIndex === null) {
+      onSelectedPointChange(null);
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { pointerId: event.pointerId, pointIndex, mode };
+    setIsDragging(true);
+    onSelectedPointChange(pointIndex);
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const { config, point } = getCanvasPosition(event);
+    const drag = dragRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      if (drag.mode !== mode) return;
+      const boundedPoint = clampCanvasPoint(point, config, POINT_DRAG_INSET);
+      const mathPoint = canvasToMath(boundedPoint, config);
+      onControlPointChange(drag.pointIndex, mathPoint);
+      setCursor(mathPoint);
+      return;
+    }
+    setCursor(canvasToMath(point, config));
+  }
+
+  function finishPointer(event: ReactPointerEvent<HTMLCanvasElement>) {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    setIsDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }
+
+  const heading = mode === 'interpolation' ? 'Interpolação e vetor AB' : 'Curva e polígono de controle';
 
   return (
     <section className="canvas-panel" aria-labelledby="canvas-heading">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">VISUALIZAÇÃO 2D</p>
-          <h2 id="canvas-heading">Sistema de coordenadas</h2>
+          <h2 id="canvas-heading">{heading}</h2>
         </div>
         <span className="scale-indicator">1 un. = {scale} px</span>
       </div>
       <div className="canvas-frame" ref={containerRef}>
         <canvas
           ref={canvasRef}
-          aria-label="Plano cartesiano interativo. Mova o cursor para consultar coordenadas matemáticas."
-          onMouseMove={handlePointerMove}
-          onMouseLeave={() => setCursor(null)}
+          className={isDragging ? 'is-dragging' : undefined}
+          aria-label={`${heading}. Pontos de controle, curva calculada pela base de Bernstein e ponto na posição t=${t.toFixed(2)}.`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishPointer}
+          onPointerCancel={finishPointer}
+          onLostPointerCapture={finishPointer}
+          onPointerLeave={() => { if (!dragRef.current) setCursor(null); }}
         />
       </div>
       <div className="canvas-footer" aria-live="polite">
-        <span className="footer-hint">Mova o cursor sobre o plano</span>
+        <span className="footer-hint">{isDragging ? 'Arraste para mover o ponto' : 'Arraste os pontos de controle'}</span>
         <span className="cursor-coordinate">
-          {cursor
-            ? `x: ${formatCoordinate(cursor.x)} · y: ${formatCoordinate(cursor.y)}`
-            : 'x: — · y: —'}
+          {cursor ? `x: ${formatCoordinate(cursor.x)} · y: ${formatCoordinate(cursor.y)}` : 'x: — · y: —'}
         </span>
       </div>
     </section>

@@ -1,75 +1,56 @@
-# React + TypeScript + Vite
+# Bézier Lab
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Laboratório interativo de álgebra linear e computação gráfica. A aplicação usa React, TypeScript, Vite e Canvas 2D para explorar coordenadas cartesianas, operações vetoriais, LERP, curvas de Bézier de grau 1 a 3 e polinômios de Bernstein.
 
-Currently, two official plugins are available:
+## Demonstrações disponíveis
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Interpolação linear (LERP):** vetor entre A e B, segmento, distância e ponto interpolado.
+- **Bézier linear:** dois pontos de controle.
+- **Bézier quadrática:** três pontos de controle.
+- **Bézier cúbica:** quatro pontos de controle.
+- **Pesos de Bernstein:** valores, contribuições e soma dos pesos para o parâmetro `t`.
+- **De Casteljau:** níveis de interpolação, resultado e comparação numérica com Bernstein.
 
-## React Compiler
+Em todos os modos, é possível alterar coordenadas e `t`. Cada modo mantém seus próprios pontos ao alternar entre demonstrações. Os controles podem ser editados nos campos numéricos ou arrastados no Canvas com mouse, toque ou caneta digital. A construção de De Casteljau pode ser ligada ou desligada sem ocultar a curva principal. O Canvas desenha a curva a partir de pontos calculados pelas funções matemáticas, sem usar `quadraticCurveTo` ou `bezierCurveTo`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Desenvolvimento e validação
 
-## Expanding the ESLint configuration
+Requisitos: Node.js compatível com Vite 8 e Vitest 4.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Validação automatizada:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+npm run build
+npm run lint
+npm test
+npm audit
+npm audit --omit=dev
 ```
+
+Os testes Vitest cobrem operações vetoriais, conversões cartesianas, LERP, polinômios de Bernstein, curvas de Bézier, níveis de De Casteljau e seleção geométrica dos pontos no Canvas.
+
+## Organização do código
+
+- `src/mathematics/`: funções puras de vetores, interpolação, Bernstein, Bézier, De Casteljau e comparação numérica.
+- `src/graphics/`: conversão de coordenadas e seleção de pontos em pixels CSS.
+- `src/components/`: Canvas, controles dos modos, painel matemático e comparação de algoritmos.
+- `src/types/`: tipos geométricos e modos de curva.
+- `docs/`: explicações matemáticas e decisões de implementação das etapas.
+
+## Documentação das etapas
+
+- [Etapa 03 — Sistema de coordenadas](docs/03-sistema-de-coordenadas.md)
+- [Etapa 04 — Operações vetoriais](docs/04-operacoes-vetoriais.md)
+- [Etapa 05 — Interpolação linear](docs/05-interpolacao-linear.md)
+- [Etapa 05.1 — Segurança das dependências](docs/05.1-seguranca-dependencias.md)
+- [Etapa 06 — Bézier linear](docs/06-bezier-linear.md)
+- [Etapa 07 — Bézier quadrática](docs/07-bezier-quadratica.md)
+- [Etapa 08 — Bézier cúbica](docs/08-bezier-cubica.md)
+- [Etapa 09 — Polinômios de Bernstein](docs/09-polinomios-de-bernstein.md)
+- [Etapa 10 — Algoritmo de De Casteljau](docs/10-algoritmo-de-casteljau.md)
+- [Etapa 11 — Manipulação de pontos de controle](docs/11-manipulacao-pontos-controle.md)
