@@ -2,9 +2,9 @@
 
 ## Resultado da publicação
 
-O responsável pelo projeto confirmou que a publicação no GitHub Pages foi bem-sucedida e está disponível em <https://budokkan.github.io/bezier-lab/>. O destino é o site de projeto do repositório `budokkan/bezier-lab`, publicado a partir da branch `main`.
+O responsável pelo projeto confirmou que a publicação no GitHub Pages foi bem-sucedida e está disponível em <https://budokkan.github.io/bezier-lab/>. A verificação remota realizada em 2026-11-29 confirmou a resposta HTTP 200 do site e o workflow abaixo concluído com sucesso. A release `v1.0.0` também foi publicada e aparece como latest.
 
-Neste ambiente, a consulta aos detalhes remotos do GitHub Actions e da release não ficou disponível: o DNS para `github.com` falhou na sessão e a conexão GitHub autenticada estava inválida. Assim, esta documentação registra a confirmação fornecida pelo responsável, mas não afirma inspeção independente dos logs de execução ou do estado remoto da release.
+Evidências remotas: [execução do GitHub Actions #46281322912](https://github.com/budokkan/bezier-lab/actions/runs/46281322912), disparada pelo push do commit `c0d1a0f051ef0f01dffb177c3e559faddcc317c3`; ambos os jobs, `Validate and build` e `Deploy to GitHub Pages`, concluíram com `success`. A [release v1.0.0](https://github.com/budokkan/bezier-lab/releases/tag/v1.0.0) está publicada, sem estado de rascunho ou pré-release, e foi confirmada como a release latest.
 
 O Vite usa a base `/bezier-lab/`, necessária porque o site é servido sob o caminho do repositório. O Vite também aplica essa base aos caminhos absolutos de recursos do `index.html`, incluindo o favicon.
 
@@ -47,7 +47,7 @@ Para uma conferência visual, abra a URL publicada em navegador e verifique carr
 - Node 22 satisfaz os requisitos de engine declarados pelo Vite 8 e Vitest 4 usados pelo projeto.
 - O nome do repositório (`bezier-lab`) define a base do site de projeto. Se o nome ou destino mudar, ajuste `base` em `vite.config.ts` e este documento.
 - O workflow valida lint, testes e build; auditorias npm continuam disponíveis como comandos locais documentados no README.
-- A confirmação de acesso ao site foi fornecida pelo responsável. A leitura independente de logs e do estado remoto do workflow ainda depende de acesso autenticado ao GitHub.
+- A URL do Pages, a execução indicada acima, o resultado de ambos os jobs e o estado latest da release foram conferidos pela API pública do GitHub em 2026-11-29.
 
 ## Ressalvas de homologação
 
