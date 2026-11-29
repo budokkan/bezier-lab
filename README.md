@@ -1,67 +1,70 @@
 # Bézier Lab
 
-Laboratório interativo de álgebra linear e computação gráfica. A aplicação usa React, TypeScript, Vite e Canvas 2D para explorar coordenadas cartesianas, operações vetoriais, LERP, curvas de Bézier de grau 1 a 3 e polinômios de Bernstein.
+Laboratório acadêmico interativo de álgebra linear e computação gráfica. O projeto torna visíveis as operações que constroem curvas de Bézier, conectando fórmulas, geometria e implementação em uma aplicação React, TypeScript, Vite e Canvas 2D.
 
-## Demonstrações disponíveis
+**Aplicação:** <https://budokkan.github.io/bezier-lab/> — **Repositório:** <https://github.com/budokkan/bezier-lab>
 
-- **Interpolação linear (LERP):** vetor entre A e B, segmento, distância e ponto interpolado.
-- **Bézier linear:** dois pontos de controle.
-- **Bézier quadrática:** três pontos de controle.
-- **Bézier cúbica:** quatro pontos de controle.
-- **Pesos de Bernstein:** valores, contribuições e soma dos pesos para o parâmetro `t`.
-- **De Casteljau:** níveis de interpolação, resultado e comparação numérica com Bernstein.
-- **Forma matricial:** avaliação de Bézier dos graus 1 a 3 com `T · M · G`, em que `T=[tⁿ,…,t,1]`, e comparação entre Bernstein, De Casteljau e matrizes.
-- **Transformações afins:** translação, rotação, escala e reflexões 2D em coordenadas homogêneas, com pivô na origem ou no centroide e prévia reversível.
-- **Derivada e tangente:** vetor tangente, magnitude e orientação, sem atribuir direção a tangentes nulas.
-- **Animação sobre a curva:** progressão uniforme em `t` ou velocidade espacial aproximadamente constante, com pausa, repetição, rastro e nave geométrica.
-- **Comprimento de arco aproximado:** tabela acumulada de amostras e remapeamento da distância percorrida para `t`.
-- **Exportação SVG:** caminho M/L, Q ou C, código copiável e download com controles opcionais.
-- **Modo apresentação:** Canvas ampliado, painéis secundários recolhidos e tela cheia opcional.
+## Contexto acadêmico
 
-Em todos os modos, é possível alterar coordenadas e `t`. Cada modo mantém seus próprios pontos ao alternar entre demonstrações. Os controles podem ser editados nos campos numéricos ou arrastados no Canvas com mouse, toque ou caneta digital. A construção de De Casteljau pode ser ligada ou desligada sem ocultar a curva principal. O Canvas desenha a curva a partir de pontos calculados pelas funções matemáticas, sem usar `quadraticCurveTo` ou `bezierCurveTo`.
+O Bézier Lab foi desenvolvido como recurso didático para estudar coordenadas cartesianas, vetores, interpolação, polinômios de Bernstein, curvas de Bézier e transformações geométricas. Os painéis expõem valores intermediários e fórmulas para que o comportamento geométrico possa ser relacionado diretamente à álgebra.
 
-## Desenvolvimento e validação
+## Funcionalidades
 
-Requisitos: Node.js compatível com Vite 8 e Vitest 4.
+- LERP e curva de Bézier linear, quadrática e cúbica.
+- Pesos de Bernstein, construção de De Casteljau e avaliação matricial.
+- Transformações afins 2D em coordenadas homogêneas.
+- Derivada, tangente, animação e comprimento de arco aproximado.
+- Exportação SVG e modo de apresentação.
+- Canvas cartesiano responsivo, com edição de coordenadas e controles por mouse, toque, caneta ou teclado.
+
+## Arquitetura
+
+- `src/mathematics/`: funções matemáticas puras para vetores, interpolação, curvas, matrizes e transformações.
+- `src/graphics/`: conversão de coordenadas, geometria de interação e exportação SVG.
+- `src/components/`: Canvas, controles e painéis da interface.
+- `src/types/`: tipos geométricos e de configuração.
+- `docs/`: material acadêmico, validação e instruções de publicação.
+
+O Canvas usa as funções matemáticas do projeto para calcular os pontos desenhados; não delega a avaliação das curvas às primitivas `quadraticCurveTo` ou `bezierCurveTo`.
+
+## Requisitos e instalação
+
+Requer Node.js `^20.19.0` ou `>=22.12.0` (Node 22 LTS recomendado) e npm.
 
 ```sh
-npm install
+git clone https://github.com/budokkan/bezier-lab.git
+cd bezier-lab
+npm ci
 npm run dev
 ```
 
-Validação automatizada:
+O servidor local informa a URL para abrir no navegador. Para gerar e inspecionar a versão de produção localmente:
 
 ```sh
 npm run build
+npm run preview
+```
+
+## Testes e qualidade
+
+```sh
 npm run lint
 npm test
+npm run build
 npm audit
 npm audit --omit=dev
 ```
 
-Os testes Vitest cobrem operações vetoriais e matriciais, conversões cartesianas, LERP, bases de Bernstein, curvas de Bézier, derivadas, comprimento de arco, transformações, invariância afim, exportação SVG, níveis de De Casteljau e seleção geométrica dos pontos no Canvas.
+O Vitest cobre operações vetoriais e matriciais, conversões cartesianas, LERP, Bernstein, curvas, derivadas, arco, transformações, invariância afim, exportação SVG e interação geométrica. O workflow do GitHub Actions executa lint, testes e build antes de publicar.
 
-## Organização do código
+## Documentação
 
-- `src/mathematics/`: funções puras de vetores, interpolação, Bernstein, Bézier, De Casteljau, matrizes, transformações e comparação numérica.
-- `src/graphics/`: conversão de coordenadas, seleção de pontos em pixels CSS e exportação SVG.
-- `src/components/`: Canvas, controles, painéis matemáticos, animação, exportação e apresentação.
-- `src/types/`: tipos geométricos e modos de curva.
-- `docs/`: explicações matemáticas e decisões de implementação das etapas.
+Consulte o [índice da documentação](docs/README.md) para navegar por todas as etapas. A publicação é descrita em [GitHub Pages](docs/17-publicacao-github.md).
 
-## Documentação das etapas
+## Publicação
 
-- [Etapa 03 — Sistema de coordenadas](docs/03-sistema-de-coordenadas.md)
-- [Etapa 04 — Operações vetoriais](docs/04-operacoes-vetoriais.md)
-- [Etapa 05 — Interpolação linear](docs/05-interpolacao-linear.md)
-- [Etapa 05.1 — Segurança das dependências](docs/05.1-seguranca-dependencias.md)
-- [Etapa 06 — Bézier linear](docs/06-bezier-linear.md)
-- [Etapa 07 — Bézier quadrática](docs/07-bezier-quadratica.md)
-- [Etapa 08 — Bézier cúbica](docs/08-bezier-cubica.md)
-- [Etapa 09 — Polinômios de Bernstein](docs/09-polinomios-de-bernstein.md)
-- [Etapa 10 — Algoritmo de De Casteljau](docs/10-algoritmo-de-casteljau.md)
-- [Etapa 11 — Manipulação de pontos de controle](docs/11-manipulacao-pontos-controle.md)
-- [Etapa 12 — Representação matricial](docs/12-representacao-matricial.md)
-- [Etapa 13 — Transformações geométricas](docs/13-transformacoes-geometricas.md)
-- [Etapa 14 — Animações e aplicações](docs/14-animacoes-aplicacoes.md)
-- [Etapa 15 — Interface e experiência do usuário](docs/15-interface-experiencia-usuario.md)
+O site é compilado com a base `/bezier-lab/` e publicado no GitHub Pages por GitHub Actions a partir da branch `main`. Para habilitar, em **Settings → Pages → Build and deployment**, selecione **GitHub Actions** como origem. Os detalhes e a validação da publicação estão em [docs/17-publicacao-github.md](docs/17-publicacao-github.md).
+
+## Licença
+
+Distribuído sob a [Licença MIT](LICENSE).
