@@ -1,8 +1,12 @@
 # Bézier Lab
 
+![Deploy to GitHub Pages](https://github.com/budokkan/bezier-lab/actions/workflows/deploy.yml/badge.svg?branch=main)
+![Licença MIT](https://img.shields.io/github/license/budokkan/bezier-lab)
+![Versão](https://img.shields.io/github/v/release/budokkan/bezier-lab?label=vers%C3%A3o)
+
 Laboratório acadêmico interativo de álgebra linear e computação gráfica. O projeto torna visíveis as operações que constroem curvas de Bézier, conectando fórmulas, geometria e implementação em uma aplicação React, TypeScript, Vite e Canvas 2D.
 
-**Aplicação:** <https://budokkan.github.io/bezier-lab/> — **Repositório:** <https://github.com/budokkan/bezier-lab>
+**Aplicação publicada:** <https://budokkan.github.io/bezier-lab/> — **Repositório:** <https://github.com/budokkan/bezier-lab>
 
 ## Contexto acadêmico
 
@@ -63,7 +67,7 @@ Consulte o [índice da documentação](docs/README.md) para navegar por todas as
 
 ## Publicação
 
-O site é compilado com a base `/bezier-lab/` e publicado no GitHub Pages por GitHub Actions a partir da branch `main`. Para habilitar, em **Settings → Pages → Build and deployment**, selecione **GitHub Actions** como origem. Os detalhes e a validação da publicação estão em [docs/17-publicacao-github.md](docs/17-publicacao-github.md).
+O site é compilado com a base `/bezier-lab/` e publicado no GitHub Pages por GitHub Actions a partir da branch `main`. A aplicação publicada foi confirmada pelo responsável do projeto em <https://budokkan.github.io/bezier-lab/>. Os detalhes da pipeline, as ressalvas de homologação e a forma de verificar execuções futuras estão em [docs/17-publicacao-github.md](docs/17-publicacao-github.md).
 
 ## Licença
 

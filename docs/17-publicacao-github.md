@@ -1,8 +1,12 @@
 # 17 — Publicação no GitHub Pages
 
-## Endereço e origem
+## Resultado da publicação
 
-O site de projeto será publicado em <https://budokkan.github.io/bezier-lab/> a partir da branch `main` do repositório `budokkan/bezier-lab`. O Vite usa a base `/bezier-lab/`, necessária porque o site é servido sob o caminho do repositório. O Vite também aplica essa base aos caminhos absolutos de recursos do `index.html`, incluindo o favicon.
+O responsável pelo projeto confirmou que a publicação no GitHub Pages foi bem-sucedida e está disponível em <https://budokkan.github.io/bezier-lab/>. O destino é o site de projeto do repositório `budokkan/bezier-lab`, publicado a partir da branch `main`.
+
+Neste ambiente, a consulta aos detalhes remotos do GitHub Actions e da release não ficou disponível: o DNS para `github.com` falhou na sessão e a conexão GitHub autenticada estava inválida. Assim, esta documentação registra a confirmação fornecida pelo responsável, mas não afirma inspeção independente dos logs de execução ou do estado remoto da release.
+
+O Vite usa a base `/bezier-lab/`, necessária porque o site é servido sob o caminho do repositório. O Vite também aplica essa base aos caminhos absolutos de recursos do `index.html`, incluindo o favicon.
 
 ## Pipeline
 
@@ -20,16 +24,13 @@ O job de deploy depende do job de validação (`needs: build`), então não inic
 
 São usadas Actions oficiais com versões estáveis: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-pages-artifact@v5` e `actions/deploy-pages@v5`. Consulte os [releases do checkout](https://github.com/actions/checkout/releases), [setup-node](https://github.com/actions/setup-node/releases), [upload-pages-artifact](https://github.com/actions/upload-pages-artifact/releases) e [deploy-pages](https://github.com/actions/deploy-pages/releases) para atualizações.
 
-## Habilitar no GitHub
+## Configuração no GitHub
 
-1. Abra **Settings → Pages** no repositório `budokkan/bezier-lab`.
-2. Em **Build and deployment → Source**, selecione **GitHub Actions**.
-3. Após o workflow estar no branch `main`, envie a alteração autorizada ou execute o workflow manualmente na branch `main`.
-4. Acompanhe **Actions → Build and deploy to GitHub Pages**. O site só será considerado publicado depois que a execução real do workflow terminar com sucesso e o endereço estiver acessível.
+O workflow foi adicionado em `.github/workflows/deploy.yml` e está configurado para publicar a partir de `main`. Para confirmar o estado no GitHub, abra **Settings → Pages** e confira **Build and deployment → Source: GitHub Actions**. Em seguida, abra **Actions → Build and deploy to GitHub Pages** e confirme uma execução concluída com sucesso para o commit desejado.
 
 Não é necessário criar uma branch `gh-pages` nem configurar um deploy por commit. A publicação usa o artefato de build produzido pelo workflow.
 
-## Verificação local antes da publicação
+## Validação local e visual
 
 ```sh
 npm ci
@@ -39,11 +40,23 @@ npm run build
 npm run preview
 ```
 
-Confirme no navegador que a aplicação carrega, que o favicon é solicitado sem erro e que os módulos/estilos servem sob o prefixo `/bezier-lab/`. A pasta `dist` é o artefato que o workflow publica.
+Para uma conferência visual, abra a URL publicada em navegador e verifique carregamento inicial, navegação entre demonstrações, favicon e console/rede sem erros de recursos. A pasta `dist` é o artefato que o workflow publica.
 
 ## Decisões e limites
 
 - Node 22 satisfaz os requisitos de engine declarados pelo Vite 8 e Vitest 4 usados pelo projeto.
 - O nome do repositório (`bezier-lab`) define a base do site de projeto. Se o nome ou destino mudar, ajuste `base` em `vite.config.ts` e este documento.
 - O workflow valida lint, testes e build; auditorias npm continuam disponíveis como comandos locais documentados no README.
-- A preparação local do workflow não executa uma publicação remota. A configuração no GitHub e uma execução real na branch `main` ainda são necessárias para confirmar o deploy.
+- A confirmação de acesso ao site foi fornecida pelo responsável. A leitura independente de logs e do estado remoto do workflow ainda depende de acesso autenticado ao GitHub.
+
+## Ressalvas de homologação
+
+As ressalvas registradas em [16 — Validação final](16-validacao-final.md) permanecem:
+
+- O download de SVG não foi confirmado em navegador interativo; a sessão Firefox headless não persistiu o arquivo, e a transferência por Blob de controle também falhou naquele ambiente.
+- A cópia de SVG para a área de transferência não foi exercitada em contexto HTTPS.
+- Viewports entre 320 e 499 px não foram homologados. O teste configurado para 390 px foi limitado pelo Firefox headless a uma largura interna de 500 px.
+- Animação prolongada, comportamento em segundo plano e consumo de recursos não tiveram teste de stress prolongado.
+- Existem assets estáticos sem referência aparente, listados no relatório da etapa 16; sua remoção não fez parte desta publicação.
+
+Esses itens não foram marcados como verificados pela publicação. Devem ser testados em navegador interativo e dispositivos/larguras reais caso façam parte dos critérios de homologação final.

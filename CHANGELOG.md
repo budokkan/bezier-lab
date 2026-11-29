@@ -4,7 +4,7 @@ Todas as mudanças notáveis do Bézier Lab são registradas aqui.
 
 ## [1.0.0] — 2026-11-29
 
-Primeira versão preparada para publicação acadêmica no GitHub Pages.
+Primeira versão do Bézier Lab, publicada no GitHub Pages.
 
 ### Incluído
 
@@ -14,6 +14,7 @@ Primeira versão preparada para publicação acadêmica no GitHub Pages.
 - Exportação SVG, controles interativos e modo de apresentação.
 - Documentação acadêmica e validação automatizada com Vitest.
 - Build configurado para servir em `/bezier-lab/` e workflow de GitHub Actions para validar e publicar no GitHub Pages.
+- Aplicação disponível em <https://budokkan.github.io/bezier-lab/>.
 
 ### Segurança
 
