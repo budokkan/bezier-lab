@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { canvasToMath, mathToCanvas } from '../graphics/coordinateSystem';
 import { clampCanvasPoint, findControlPointAtPosition } from '../graphics/pointerInteraction';
 import type { CurveMode } from '../types/bezier';
-import type { CoordinateSystemConfig, Point2D } from '../types/geometry';
+import type { CoordinateSystemConfig, Point2D, Vector2D } from '../types/geometry';
 
 interface BezierCanvasProps {
   scale?: number;
@@ -11,6 +11,12 @@ interface BezierCanvasProps {
   controlPoints: readonly Point2D[];
   previewControlPoints?: readonly Point2D[];
   previewCurveSamples?: readonly Point2D[];
+  tangent: Vector2D;
+  orientationRadians: number | null;
+  showTangent: boolean;
+  showMovingObject: boolean;
+  showTrace: boolean;
+  presentationMode: boolean;
   curveSamples: readonly Point2D[];
   curvePoint: Point2D;
   deCasteljauLevels: readonly (readonly Point2D[])[];
@@ -41,6 +47,7 @@ function formatCoordinate(value: number): string {
 function drawCoordinatePlane(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
+  labelScale = 1,
 ): void {
   const { width, height, scale } = config;
   const origin = mathToCanvas({ x: 0, y: 0 }, config);
@@ -84,13 +91,13 @@ function drawCoordinatePlane(
   context.stroke();
 
   context.fillStyle = '#d9e5ef';
-  context.font = '12px Inter, ui-sans-serif, system-ui, sans-serif';
+  context.font = `${12 * labelScale}px Inter, ui-sans-serif, system-ui, sans-serif`;
   context.textBaseline = 'top';
   context.textAlign = 'center';
   for (let x = firstX; x <= lastX; x += gridStep) {
     if (x === 0) continue;
     const canvasX = mathToCanvas({ x, y: 0 }, config).x;
-    const labelY = origin.y >= 0 && origin.y <= height ? origin.y + 8 : 8;
+    const labelY = origin.y >= 0 && origin.y <= height ? origin.y + 8 * labelScale : 8 * labelScale;
     if (labelY < height - 14) context.fillText(formatCoordinate(x), canvasX, labelY);
   }
 
@@ -99,7 +106,7 @@ function drawCoordinatePlane(
   for (let y = firstY; y <= lastY; y += gridStep) {
     if (y === 0) continue;
     const canvasY = mathToCanvas({ x: 0, y }, config).y;
-    const labelX = origin.x >= 0 && origin.x <= width ? origin.x + 8 : 8;
+    const labelX = origin.x >= 0 && origin.x <= width ? origin.x + 8 * labelScale : 8 * labelScale;
     if (labelX < width - 30) context.fillText(formatCoordinate(y), labelX, canvasY);
   }
 
@@ -182,6 +189,88 @@ function drawPreviewGeometry(
   points.forEach((point, index) => drawPoint(context, config, point, `F(P${index})`, '#ed947e', 4));
 }
 
+function drawTrace(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  samples: readonly Point2D[],
+  currentPoint: Point2D,
+  t: number,
+): void {
+  if (samples.length < 2 || t <= 0) return;
+  const lastIndex = Math.min(samples.length - 1, Math.floor(t * (samples.length - 1)));
+  const tracePoints = samples.slice(0, lastIndex + 1);
+  tracePoints.push(currentPoint);
+  context.strokeStyle = '#f0b86a';
+  context.lineWidth = 3.5;
+  context.lineCap = 'round';
+  context.beginPath();
+  tracePoints.forEach((point, index) => {
+    const canvasPoint = mathToCanvas(point, config);
+    if (index === 0) context.moveTo(canvasPoint.x, canvasPoint.y);
+    else context.lineTo(canvasPoint.x, canvasPoint.y);
+  });
+  context.stroke();
+}
+
+function drawTangentArrow(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  point: Point2D,
+  tangent: Vector2D,
+): void {
+  const length = Math.hypot(tangent.x, tangent.y);
+  if (length === 0) return;
+  const origin = mathToCanvas(point, config);
+  const end = { x: origin.x + tangent.x / length * 54, y: origin.y - tangent.y / length * 54 };
+  const angle = Math.atan2(end.y - origin.y, end.x - origin.x);
+  context.strokeStyle = '#a98afb';
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(origin.x, origin.y);
+  context.lineTo(end.x, end.y);
+  context.moveTo(end.x, end.y);
+  context.lineTo(end.x - 9 * Math.cos(angle - Math.PI / 6), end.y - 9 * Math.sin(angle - Math.PI / 6));
+  context.moveTo(end.x, end.y);
+  context.lineTo(end.x - 9 * Math.cos(angle + Math.PI / 6), end.y - 9 * Math.sin(angle + Math.PI / 6));
+  context.stroke();
+  context.fillStyle = '#d3c1ff';
+  context.font = '600 11px Inter, ui-sans-serif, system-ui, sans-serif';
+  context.textAlign = 'left';
+  context.textBaseline = 'bottom';
+  context.fillText("B′(t)", end.x + 4, end.y - 4);
+}
+
+function drawMovingObject(
+  context: CanvasRenderingContext2D,
+  config: CoordinateSystemConfig,
+  point: Point2D,
+  orientationRadians: number | null,
+): void {
+  const center = mathToCanvas(point, config);
+  context.save();
+  context.translate(center.x, center.y);
+  if (orientationRadians === null) {
+    context.fillStyle = '#f0b86a';
+    context.beginPath();
+    context.arc(0, 0, 6, 0, Math.PI * 2);
+    context.fill();
+  } else {
+    context.rotate(-orientationRadians);
+    context.fillStyle = '#f0b86a';
+    context.strokeStyle = '#fff0d1';
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(12, 0);
+    context.lineTo(-7, -6);
+    context.lineTo(-3, 0);
+    context.lineTo(-7, 6);
+    context.closePath();
+    context.fill();
+    context.stroke();
+  }
+  context.restore();
+}
+
 function drawDirectionArrow(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
@@ -215,6 +304,7 @@ function drawPoint(
   color: string,
   radius: number,
   selected = false,
+  labelScale = 1,
 ): void {
   const canvasPoint = mathToCanvas(point, config);
   if (selected) {
@@ -228,14 +318,14 @@ function drawPoint(
   context.beginPath();
   context.arc(canvasPoint.x, canvasPoint.y, radius, 0, Math.PI * 2);
   context.fill();
-  context.font = '600 12px Inter, ui-sans-serif, system-ui, sans-serif';
+  context.font = `600 ${12 * labelScale}px Inter, ui-sans-serif, system-ui, sans-serif`;
   context.textAlign = 'left';
   context.textBaseline = 'bottom';
   context.fillStyle = '#e9f0f6';
   context.fillText(
     `${label} (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)})`,
-    canvasPoint.x + 9,
-    canvasPoint.y - 7,
+    canvasPoint.x + 9 * labelScale,
+    canvasPoint.y - 7 * labelScale,
   );
 }
 
@@ -277,6 +367,7 @@ function drawCurveGeometry(
   showDeCasteljau: boolean,
   selectedPointIndex: number | null,
   t: number,
+  labelScale: number,
 ): void {
   drawControlPolygon(context, config, controlPoints);
   if (showDeCasteljau) drawDeCasteljauConstruction(context, config, levels);
@@ -288,7 +379,7 @@ function drawCurveGeometry(
 
   controlPoints.forEach((point, index) => {
     const label = mode === 'interpolation' ? (index === 0 ? 'A' : 'B') : `P${index}`;
-    drawPoint(context, config, point, label, '#f0b86a', 5, selectedPointIndex === index);
+    drawPoint(context, config, point, label, '#f0b86a', 5, selectedPointIndex === index, labelScale);
   });
   drawPoint(
     context,
@@ -297,6 +388,8 @@ function drawCurveGeometry(
     mode === 'interpolation' ? `P(${t.toFixed(2)})` : `B(${t.toFixed(2)})`,
     '#f0719b',
     6,
+    false,
+    labelScale,
   );
 }
 
@@ -306,6 +399,12 @@ export default function BezierCanvas({
   controlPoints,
   previewControlPoints,
   previewCurveSamples,
+  tangent,
+  orientationRadians,
+  showTangent,
+  showMovingObject,
+  showTrace,
+  presentationMode,
   curveSamples,
   curvePoint,
   deCasteljauLevels: levels,
@@ -342,7 +441,8 @@ export default function BezierCanvas({
     canvas.height = Math.round(size.height * pixelRatio);
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const config = { width: size.width, height: size.height, scale };
-    drawCoordinatePlane(context, config);
+    const labelScale = presentationMode ? 1.35 : 1;
+    drawCoordinatePlane(context, config, labelScale);
     drawCurveGeometry(
       context,
       config,
@@ -354,11 +454,15 @@ export default function BezierCanvas({
       showDeCasteljau,
       selectedPointIndex,
       t,
+      labelScale,
     );
+    if (showTrace) drawTrace(context, config, curveSamples, curvePoint, t);
+    if (showTangent && orientationRadians !== null) drawTangentArrow(context, config, curvePoint, tangent);
+    if (showMovingObject) drawMovingObject(context, config, curvePoint, orientationRadians);
     if (previewControlPoints && previewCurveSamples) {
       drawPreviewGeometry(context, config, previewControlPoints, previewCurveSamples);
     }
-  }, [controlPoints, curvePoint, curveSamples, levels, mode, previewControlPoints, previewCurveSamples, scale, selectedPointIndex, showDeCasteljau, size, t]);
+  }, [controlPoints, curvePoint, curveSamples, levels, mode, orientationRadians, presentationMode, previewControlPoints, previewCurveSamples, scale, selectedPointIndex, showDeCasteljau, showMovingObject, showTangent, showTrace, size, t, tangent]);
 
   useEffect(() => {
     const drag = dragRef.current;
@@ -443,7 +547,8 @@ export default function BezierCanvas({
         <canvas
           ref={canvasRef}
           className={isDragging ? 'is-dragging' : undefined}
-          aria-label={`${heading}. Pontos de controle, curva calculada pela base de Bernstein e ponto na posição t=${t.toFixed(2)}.`}
+          role="img"
+          aria-label={`${heading}. Curva e controles originais; ponto em t=${t.toFixed(2)}${showMovingObject ? ', objeto móvel' : ''}${showTangent ? ', vetor tangente' : ''}${showTrace ? ', rastro percorrido' : ''}.`}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishPointer}
@@ -452,7 +557,7 @@ export default function BezierCanvas({
           onPointerLeave={() => { if (!dragRef.current) setCursor(null); }}
         />
       </div>
-      <div className="canvas-footer" aria-live="polite">
+      <div className="canvas-footer">
         <span className="footer-hint">{isDragging ? 'Arraste para mover o ponto' : 'Arraste os pontos de controle'}</span>
         <span className="canvas-legend"><i className="legend-original" />Original <i className="legend-preview" />Prévia F</span>
         <span className="cursor-coordinate">

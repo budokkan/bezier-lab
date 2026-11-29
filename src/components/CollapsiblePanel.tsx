@@ -23,7 +23,9 @@ export default function CollapsiblePanel({ id, title, eyebrow, expanded, onToggl
         <span><span className="eyebrow">{eyebrow}</span><strong>{title}</strong></span>
         <span className="collapsible-icon" aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>
-      {expanded && <div id={`${id}-content`} className="collapsible-content">{children}</div>}
+      <div id={`${id}-content`} className="collapsible-content" hidden={!expanded}>
+        {children}
+      </div>
     </section>
   );
 }

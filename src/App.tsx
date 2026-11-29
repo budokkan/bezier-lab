@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import AnimationPanel, { type AnimationMode } from './components/AnimationPanel';
 import BezierCanvas from './components/BezierCanvas';
 import CollapsiblePanel from './components/CollapsiblePanel';
 import CurveControls from './components/CurveControls';
 import DeCasteljauPanel from './components/DeCasteljauPanel';
 import MatrixPanel from './components/MatrixPanel';
 import MathPanel from './components/MathPanel';
+import SvgExportPanel from './components/SvgExportPanel';
 import TransformationPanel, { type TransformDraft } from './components/TransformationPanel';
 import { bernsteinWeights } from './mathematics/bernstein';
 import { compareCurveEvaluations } from './mathematics/curveComparison';
@@ -20,6 +22,14 @@ import { deCasteljauLevels, evaluateDeCasteljau } from './mathematics/deCastelja
 import { lerp } from './mathematics/interpolation';
 import { evaluateBezierMatrix } from './mathematics/bezierMatrix';
 import {
+  createArcLengthTable,
+  distanceAtParameter,
+  parameterAtDistance,
+} from './mathematics/arcLength';
+import {
+  analyzeBezierDerivative,
+} from './mathematics/bezierDerivative';
+import {
   composeTransformations,
   reflectionXMatrix,
   reflectionYMatrix,
@@ -33,7 +43,7 @@ import type { CurveMode } from './types/bezier';
 import type { Point2D } from './types/geometry';
 import './App.css';
 
-type PanelId = 'fundamentals' | 'decasteljau' | 'matrix' | 'transformations' | null;
+type PanelId = 'fundamentals' | 'decasteljau' | 'matrix' | 'transformations' | 'svg' | null;
 
 const IDENTITY_TRANSFORM: TransformDraft = {
   dx: '0', dy: '0', angle: '0', sx: '1', sy: '1',
@@ -102,6 +112,19 @@ function App() {
   const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
   const [transformDraft, setTransformDraft] = useState<TransformDraft>({ ...IDENTITY_TRANSFORM });
   const [openPanel, setOpenPanel] = useState<PanelId>('fundamentals');
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [loopAnimation, setLoopAnimation] = useState(true);
+  const [animationMode, setAnimationMode] = useState<AnimationMode>('parameter');
+  const [animationSpeed, setAnimationSpeed] = useState(1);
+  const [animationDuration, setAnimationDuration] = useState(8);
+  const [showTangent, setShowTangent] = useState(true);
+  const [showMovingObject, setShowMovingObject] = useState(true);
+  const [showTrace, setShowTrace] = useState(false);
+  const [isPresentation, setIsPresentation] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [presentationNotice, setPresentationNotice] = useState('');
+  const progressRef = useRef(0);
+  const appShellRef = useRef<HTMLElement>(null);
 
   const controlPoints = pointsByMode[mode];
   const inputValues = inputsByMode[mode];
@@ -114,16 +137,16 @@ function App() {
   const matrixComparison = compareCurveEvaluations(bernsteinPoint, matrixPoint, controlPoints);
   const casteljauMatrixComparison = compareCurveEvaluations(casteljauPoint, matrixPoint, controlPoints);
   const weights = bernsteinWeights(controlPoints.length - 1, t);
-  const samples = mode === 'interpolation'
+  const samples = useMemo(() => mode === 'interpolation'
     ? Array.from({ length: DEFAULT_BEZIER_SEGMENTS + 1 }, (_, index) =>
       lerp(controlPoints[0]!, controlPoints[1]!, index / DEFAULT_BEZIER_SEGMENTS))
-    : sampleBezier(controlPoints, DEFAULT_BEZIER_SEGMENTS);
+    : sampleBezier(controlPoints, DEFAULT_BEZIER_SEGMENTS), [controlPoints, mode]);
   const hasInvalidInput = inputValues.some(
     (value) => value.trim() === '' || !Number.isFinite(Number(value)),
   );
   const transformValid = isTransformValid(transformDraft);
-  const pivot = transformDraft.pivot === 'centroid' ? centroid(controlPoints) : { x: 0, y: 0 };
-  const transformMatrix = transformValid
+  const pivot = useMemo(() => transformDraft.pivot === 'centroid' ? centroid(controlPoints) : { x: 0, y: 0 }, [controlPoints, transformDraft.pivot]);
+  const transformMatrix = useMemo(() => transformValid
     ? composeTransformations(
       ...(transformDraft.reflectX ? [reflectionXMatrix()] : []),
       ...(transformDraft.reflectY ? [reflectionYMatrix()] : []),
@@ -131,19 +154,59 @@ function App() {
       rotationMatrix(Number(transformDraft.angle) * Math.PI / 180, pivot),
       translationMatrix(Number(transformDraft.dx), Number(transformDraft.dy)),
     )
-    : composeTransformations();
-  const transformedPoints = transformValid ? transformControlPoints(transformMatrix, controlPoints) : controlPoints;
+    : composeTransformations(), [pivot, transformDraft, transformValid]);
+  const transformedPoints = useMemo(() => transformValid ? transformControlPoints(transformMatrix, controlPoints) : controlPoints, [controlPoints, transformMatrix, transformValid]);
   const transformedCurvePoint = evaluateMode(mode, transformedPoints, t);
   const transformedDirectPoint = transformValid ? transformPoint(transformMatrix, curvePoint) : curvePoint;
   const invarianceComparison = compareCurveEvaluations(transformedCurvePoint, transformedDirectPoint, transformedPoints);
-  const transformedSamples = mode === 'interpolation'
+  const transformedSamples = useMemo(() => mode === 'interpolation'
     ? Array.from({ length: DEFAULT_BEZIER_SEGMENTS + 1 }, (_, index) => lerp(transformedPoints[0]!, transformedPoints[1]!, index / DEFAULT_BEZIER_SEGMENTS))
-    : sampleBezier(transformedPoints, DEFAULT_BEZIER_SEGMENTS);
+    : sampleBezier(transformedPoints, DEFAULT_BEZIER_SEGMENTS), [mode, transformedPoints]);
   const hasTransformPreview = transformValid && (
     Number(transformDraft.dx) !== 0 || Number(transformDraft.dy) !== 0
     || Number(transformDraft.angle) !== 0 || Number(transformDraft.sx) !== 1
     || Number(transformDraft.sy) !== 1 || transformDraft.reflectX || transformDraft.reflectY
   );
+  const arcLengthTable = useMemo(() => createArcLengthTable(controlPoints, 360), [controlPoints]);
+  const derivativeAnalysis = analyzeBezierDerivative(controlPoints, t);
+  const { tangent, magnitude: derivativeMagnitude, orientationRadians } = derivativeAnalysis;
+  const travelledDistance = distanceAtParameter(arcLengthTable, t);
+
+  useEffect(() => {
+    if (!isPlaying) return undefined;
+    let frameId = 0;
+    let previousTimestamp: number | null = null;
+    const frame = (timestamp: number) => {
+      if (previousTimestamp !== null) {
+        const delta = Math.max(0, timestamp - previousTimestamp);
+        let nextProgress = progressRef.current + delta * animationSpeed / (animationDuration * 1000);
+        const completed = nextProgress >= 1;
+        if (completed) {
+          if (loopAnimation) nextProgress %= 1;
+          else nextProgress = 1;
+        }
+        progressRef.current = nextProgress;
+        const nextT = animationMode === 'parameter'
+          ? nextProgress
+          : parameterAtDistance(arcLengthTable, nextProgress * arcLengthTable.totalLength);
+        setT(nextT);
+        if (completed && !loopAnimation) {
+          setIsPlaying(false);
+          return;
+        }
+      }
+      previousTimestamp = timestamp;
+      frameId = window.requestAnimationFrame(frame);
+    };
+    frameId = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [animationDuration, animationMode, animationSpeed, arcLengthTable, isPlaying, loopAnimation]);
+
+  useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
 
   function handleCoordinateChange(valueIndex: number, value: string) {
     setInputsByMode((current) => ({
@@ -181,14 +244,35 @@ function App() {
   }
 
   function handleModeChange(nextMode: CurveMode) {
+    setIsPlaying(false);
+    progressRef.current = 0;
+    setT(0);
     setMode(nextMode);
     setSelectedPointIndex(null);
   }
 
+  function handleTChange(nextT: number) {
+    setIsPlaying(false);
+    setT(nextT);
+    progressRef.current = animationMode === 'parameter'
+      ? nextT
+      : arcLengthTable.totalLength === 0
+        ? 0
+        : distanceAtParameter(arcLengthTable, nextT) / arcLengthTable.totalLength;
+  }
+
   function restoreCurrentMode() {
-    setPointsByMode((current) => ({ ...current, [mode]: copyPoints(mode) }));
+    const restoredPoints = copyPoints(mode);
+    const restoredArcLength = createArcLengthTable(restoredPoints, 360);
+    setPointsByMode((current) => ({ ...current, [mode]: restoredPoints }));
     setInputsByMode((current) => ({ ...current, [mode]: pointInputs(mode) }));
     setT(0.5);
+    progressRef.current = animationMode === 'parameter'
+      ? 0.5
+      : restoredArcLength.totalLength === 0
+        ? 0
+        : distanceAtParameter(restoredArcLength, 0.5) / restoredArcLength.totalLength;
+    setIsPlaying(false);
     setSelectedPointIndex(null);
     setTransformDraft({ ...IDENTITY_TRANSFORM });
   }
@@ -212,8 +296,41 @@ function App() {
     setOpenPanel((current) => current === panel ? null : panel);
   }
 
+  function playAnimation() {
+    if (progressRef.current >= 1) {
+      progressRef.current = 0;
+      setT(0);
+    }
+    setIsPlaying(true);
+  }
+
+  function restartAnimation() {
+    setIsPlaying(false);
+    progressRef.current = 0;
+    setT(0);
+  }
+
+  function changeAnimationMode(nextMode: AnimationMode) {
+    setIsPlaying(false);
+    progressRef.current = 0;
+    setT(0);
+    setAnimationMode(nextMode);
+  }
+
+  function toggleFullscreen() {
+    const target = appShellRef.current;
+    if (!target) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => setPresentationNotice('O navegador não permitiu sair da tela cheia.'));
+    } else {
+      void target.requestFullscreen().then(() => setPresentationNotice('')).catch(() => {
+        setPresentationNotice('Tela cheia indisponível; o modo apresentação continua ativo.');
+      });
+    }
+  }
+
   return (
-    <main className="app-shell">
+    <main className={`app-shell${isPresentation ? ' is-presentation' : ''}`} ref={appShellRef}>
       <header className="topbar">
         <a className="brand" href="#inicio" aria-label="Bézier Lab, início">
           <span className="brand-mark" aria-hidden="true">B</span>
@@ -221,7 +338,15 @@ function App() {
         </a>
         <div className="stage-label">
           <span className="status-dot" aria-hidden="true" />
-          ETAPAS 04–13 <span className="stage-divider">/</span> CURVAS DE BÉZIER
+          ETAPAS 04–15 <span className="stage-divider">/</span> CURVAS DE BÉZIER
+        </div>
+        <div className="presentation-actions">
+          <button className="restore-button" type="button" aria-pressed={isPresentation} onClick={() => setIsPresentation((current) => !current)}>
+            {isPresentation ? 'Sair da apresentação' : 'Modo apresentação'}
+          </button>
+          <button className="restore-button fullscreen-button" type="button" onClick={toggleFullscreen}>
+            {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+          </button>
         </div>
       </header>
 
@@ -230,8 +355,8 @@ function App() {
           <p className="eyebrow">ÁLGEBRA LINEAR · COMPUTAÇÃO GRÁFICA</p>
           <h1 id="page-title">Dos pesos de Bernstein à curva.</h1>
           <p className="intro-copy">
-            Explore interpolação, curvas de Bézier e suas formas algébricas. Compare
-            Bernstein, De Casteljau e matrizes; aplique transformações afins em 2D.
+            Explore a álgebra linear das curvas de Bézier: compare métodos, transforme
+            controles e anime objetos gráficos ao longo da curva.
           </p>
         </section>
 
@@ -242,6 +367,12 @@ function App() {
           previewCurveSamples={hasTransformPreview ? transformedSamples : undefined}
           curveSamples={samples}
           curvePoint={curvePoint}
+          tangent={tangent}
+          orientationRadians={orientationRadians}
+          showTangent={showTangent}
+          showMovingObject={showMovingObject}
+          showTrace={showTrace}
+          presentationMode={isPresentation}
           deCasteljauLevels={casteljauLevels}
           showDeCasteljau={showDeCasteljau}
           selectedPointIndex={selectedPointIndex}
@@ -260,10 +391,39 @@ function App() {
           showDeCasteljau={showDeCasteljau}
           onModeChange={handleModeChange}
           onCoordinateChange={handleCoordinateChange}
-          onTChange={setT}
+          onTChange={handleTChange}
           onShowDeCasteljauChange={setShowDeCasteljau}
           onRestore={restoreCurrentMode}
         />
+
+        <AnimationPanel
+          playing={isPlaying}
+          loop={loopAnimation}
+          mode={animationMode}
+          speed={animationSpeed}
+          duration={animationDuration}
+          t={t}
+          point={curvePoint}
+          tangent={tangent}
+          derivativeMagnitude={derivativeMagnitude}
+          orientationRadians={orientationRadians}
+          totalLength={arcLengthTable.totalLength}
+          travelledDistance={travelledDistance}
+          showTangent={showTangent}
+          showObject={showMovingObject}
+          showTrace={showTrace}
+          onPlay={playAnimation}
+          onPause={() => setIsPlaying(false)}
+          onRestart={restartAnimation}
+          onLoopChange={setLoopAnimation}
+          onModeChange={changeAnimationMode}
+          onSpeedChange={setAnimationSpeed}
+          onDurationChange={setAnimationDuration}
+          onShowTangentChange={setShowTangent}
+          onShowObjectChange={setShowMovingObject}
+          onShowTraceChange={setShowTrace}
+        />
+        {presentationNotice && <p className="validation-message presentation-notice" role="status">{presentationNotice}</p>}
 
         <nav className="panel-navigation" aria-label="Painéis de aprendizagem">
           <CollapsiblePanel id="fundamentals" title="Fundamentos e Bernstein" eyebrow="CURVA ORIGINAL" expanded={openPanel === 'fundamentals'} onToggle={() => togglePanel('fundamentals')}>
@@ -277,6 +437,9 @@ function App() {
           </CollapsiblePanel>
           <CollapsiblePanel id="transformations" title="Transformações geométricas" eyebrow="PRÉVIA AFIM" expanded={openPanel === 'transformations'} onToggle={() => togglePanel('transformations')}>
             <TransformationPanel draft={transformDraft} matrix={transformMatrix} transformedPoints={transformedPoints} transformedCurvePoint={transformedCurvePoint} transformedDirectPoint={transformedDirectPoint} invariance={invarianceComparison} valid={transformValid} onChange={updateTransformDraft} onApply={applyTransform} onReset={() => setTransformDraft({ ...IDENTITY_TRANSFORM })} />
+          </CollapsiblePanel>
+          <CollapsiblePanel id="svg-export" title="Exportação SVG" eyebrow="FORMATO VETORIAL" expanded={openPanel === 'svg'} onToggle={() => togglePanel('svg')}>
+            <SvgExportPanel controlPoints={controlPoints} />
           </CollapsiblePanel>
         </nav>
 

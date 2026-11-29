@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cubicBezier, linearBezier, quadraticBezier } from './bezier';
+import { bernsteinWeights } from './bernstein';
+import { multiplyMatrices } from './matrices';
 import { buildBezierGeometryMatrix, buildBezierParameterMatrix, evaluateBezierMatrix, getBezierBasisMatrix } from './bezierMatrix';
 import type { Point2D } from '../types/geometry';
 
@@ -27,6 +29,15 @@ describe('representação matricial de Bézier', () => {
     expect(getBezierBasisMatrix(2)).toEqual([[1, -2, 1], [-2, 2, 0], [1, 0, 0]]);
     expect(getBezierBasisMatrix(3)).toEqual([[-1, 3, -3, 1], [3, -6, 3, 0], [-3, 3, 0, 0], [1, 0, 0, 0]]);
     expect(buildBezierParameterMatrix(0.5, 3)).toEqual([[0.125, 0.25, 0.5, 1]]);
+  });
+  it('produz pesos de Bernstein na mesma ordem ao multiplicar T·M', () => {
+    for (const degree of [1, 2, 3] as const) {
+      for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+        const parameter = buildBezierParameterMatrix(t, degree);
+        const weights = multiplyMatrices(parameter, getBezierBasisMatrix(degree))[0]!;
+        expect(weights).toEqual(bernsteinWeights(degree, t));
+      }
+    }
   });
   it('lida com controles coincidentes e coordenadas negativas', () => {
     const same = [{ x: -2, y: 5 }, { x: -2, y: 5 }, { x: -2, y: 5 }];

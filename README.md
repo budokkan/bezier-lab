@@ -10,8 +10,13 @@ Laboratório interativo de álgebra linear e computação gráfica. A aplicaçã
 - **Bézier cúbica:** quatro pontos de controle.
 - **Pesos de Bernstein:** valores, contribuições e soma dos pesos para o parâmetro `t`.
 - **De Casteljau:** níveis de interpolação, resultado e comparação numérica com Bernstein.
-- **Forma matricial:** avaliação de Bézier dos graus 1 a 3 com `T · M · G` e comparação entre Bernstein, De Casteljau e matrizes.
+- **Forma matricial:** avaliação de Bézier dos graus 1 a 3 com `T · M · G`, em que `T=[tⁿ,…,t,1]`, e comparação entre Bernstein, De Casteljau e matrizes.
 - **Transformações afins:** translação, rotação, escala e reflexões 2D em coordenadas homogêneas, com pivô na origem ou no centroide e prévia reversível.
+- **Derivada e tangente:** vetor tangente, magnitude e orientação, sem atribuir direção a tangentes nulas.
+- **Animação sobre a curva:** progressão uniforme em `t` ou velocidade espacial aproximadamente constante, com pausa, repetição, rastro e nave geométrica.
+- **Comprimento de arco aproximado:** tabela acumulada de amostras e remapeamento da distância percorrida para `t`.
+- **Exportação SVG:** caminho M/L, Q ou C, código copiável e download com controles opcionais.
+- **Modo apresentação:** Canvas ampliado, painéis secundários recolhidos e tela cheia opcional.
 
 Em todos os modos, é possível alterar coordenadas e `t`. Cada modo mantém seus próprios pontos ao alternar entre demonstrações. Os controles podem ser editados nos campos numéricos ou arrastados no Canvas com mouse, toque ou caneta digital. A construção de De Casteljau pode ser ligada ou desligada sem ocultar a curva principal. O Canvas desenha a curva a partir de pontos calculados pelas funções matemáticas, sem usar `quadraticCurveTo` ou `bezierCurveTo`.
 
@@ -34,13 +39,13 @@ npm audit
 npm audit --omit=dev
 ```
 
-Os testes Vitest cobrem operações vetoriais, conversões cartesianas, LERP, polinômios de Bernstein, curvas de Bézier, níveis de De Casteljau e seleção geométrica dos pontos no Canvas.
+Os testes Vitest cobrem operações vetoriais e matriciais, conversões cartesianas, LERP, bases de Bernstein, curvas de Bézier, derivadas, comprimento de arco, transformações, invariância afim, exportação SVG, níveis de De Casteljau e seleção geométrica dos pontos no Canvas.
 
 ## Organização do código
 
 - `src/mathematics/`: funções puras de vetores, interpolação, Bernstein, Bézier, De Casteljau, matrizes, transformações e comparação numérica.
-- `src/graphics/`: conversão de coordenadas e seleção de pontos em pixels CSS.
-- `src/components/`: Canvas, controles dos modos, painel matemático e comparação de algoritmos.
+- `src/graphics/`: conversão de coordenadas, seleção de pontos em pixels CSS e exportação SVG.
+- `src/components/`: Canvas, controles, painéis matemáticos, animação, exportação e apresentação.
 - `src/types/`: tipos geométricos e modos de curva.
 - `docs/`: explicações matemáticas e decisões de implementação das etapas.
 
@@ -58,3 +63,5 @@ Os testes Vitest cobrem operações vetoriais, conversões cartesianas, LERP, po
 - [Etapa 11 — Manipulação de pontos de controle](docs/11-manipulacao-pontos-controle.md)
 - [Etapa 12 — Representação matricial](docs/12-representacao-matricial.md)
 - [Etapa 13 — Transformações geométricas](docs/13-transformacoes-geometricas.md)
+- [Etapa 14 — Animações e aplicações](docs/14-animacoes-aplicacoes.md)
+- [Etapa 15 — Interface e experiência do usuário](docs/15-interface-experiencia-usuario.md)

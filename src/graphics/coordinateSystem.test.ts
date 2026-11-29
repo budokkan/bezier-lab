@@ -18,4 +18,12 @@ describe('conversões do sistema de coordenadas', () => {
     expect(roundTrip.x).toBeCloseTo(mathPoint.x, 10);
     expect(roundTrip.y).toBeCloseTo(mathPoint.y, 10);
   });
+
+  it('rejeita escala inválida, dimensões não finitas e resultados fora da faixa', () => {
+    expect(() => mathToCanvas({ x: 1, y: 1 }, { ...config, scale: 0 })).toThrow(RangeError);
+    expect(() => canvasToMath({ x: 1, y: 1 }, { ...config, scale: -1 })).toThrow(RangeError);
+    expect(() => mathToCanvas({ x: Number.NaN, y: 0 }, config)).toThrow(RangeError);
+    expect(() => canvasToMath({ x: 1, y: 1 }, { ...config, width: Infinity })).toThrow(RangeError);
+    expect(() => mathToCanvas({ x: Number.MAX_VALUE, y: 0 }, config)).toThrow(RangeError);
+  });
 });

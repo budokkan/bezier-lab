@@ -63,9 +63,10 @@ O desenho usa as dimensões CSS do Canvas como coordenadas lógicas. A resoluç�
 
 - A matemática fica isolada em funções puras, sem dependência do DOM ou do React.
 - `width`, `height` e `scale` são explícitos na configuração das conversões; o componente usa escala inicial de 40 pixels por unidade.
+- As conversões rejeitam coordenadas ou dimensões não finitas, escala não positiva e resultados que excedam a faixa numérica de ponto flutuante.
 - O espaçamento da grade escolhe passos de 1, 2 ou 5 vezes uma potência de dez, mantendo os intervalos legíveis em áreas de diferentes dimensões.
 - `ResizeObserver` acompanha o tamanho do contêiner. A resolução do bitmap acompanha `window.devicePixelRatio` e as coordenadas dos ponteiros continuam em pixels CSS.
-- O ponto atual do cursor é anunciado com `aria-live`; o Canvas tem um rótulo acessível.
+- O Canvas tem um rótulo acessível; a posição do cursor aparece no rodapé sem anúncio contínuo por leitor de tela.
 - Não foram adicionadas dependências.
 
 ## Procedimentos de validação

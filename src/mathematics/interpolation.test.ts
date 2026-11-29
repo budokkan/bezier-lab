@@ -27,4 +27,15 @@ describe('interpolação linear', () => {
     expect(point.x).toBeCloseTo(-5, 10);
     expect(point.y).toBeCloseTo(-8, 10);
   });
+
+  it('evita overflow intermediário para extremos finitos e preserva extrapolação', () => {
+    expect(lerp({ x: -1e308, y: 0 }, { x: 1e308, y: 2 }, 0.5)).toEqual({ x: 0, y: 1 });
+    expect(lerp({ x: 0, y: 0 }, { x: 2, y: 4 }, 1.5)).toEqual({ x: 3, y: 6 });
+  });
+
+  it('rejeita coordenadas, parâmetro ou resultado não finitos', () => {
+    expect(() => lerp({ x: Number.NaN, y: 0 }, { x: 1, y: 1 }, 0.5)).toThrow(RangeError);
+    expect(() => lerp({ x: 0, y: 0 }, { x: 1, y: 1 }, Infinity)).toThrow(RangeError);
+    expect(() => lerp({ x: -1e308, y: 0 }, { x: 1e308, y: 0 }, 2)).toThrow(RangeError);
+  });
 });
