@@ -34,10 +34,10 @@ A inspeção visual anterior da etapa 23.3 não conseguiu gerar captura headless
 
 ## Registro remoto
 
-- Commit de release: será registrado após o commit e publicação da branch.
-- Pull Request `design/academic-edition` → `main`: pendente.
-- Merge e commit homologado em `main`: pendentes.
-- GitHub Actions: workflow e jobs ainda não executados para `v1.1.0`.
-- GitHub Pages: aguardando deploy e verificação de conteúdo/versão publicada.
-- Release e tag anotada `v1.1.0`: pendentes; `v1.0.0` permanece inalterada.
-- Estado final do Git: será registrado após a integração e publicação.
+- Commit de release na branch: [`ca5077e55b74291ffd0ce18a2df59320b8dbc9bd`](https://github.com/budokkan/bezier-lab/commit/ca5077e55b74291ffd0ce18a2df59320b8dbc9bd), mensagem `feat: release Bezier Lab v1.1.0 Academic Edition`.
+- Pull Request [#1 — Bézier Lab v1.1.0 — Academic Edition](https://github.com/budokkan/bezier-lab/pull/1), de `design/academic-edition` para `main`: integrado por merge normal em 2026-11-30.
+- Commit de merge homologado em `main`: [`06abd455cd821136af47258a2fb4491696b144dc`](https://github.com/budokkan/bezier-lab/commit/06abd455cd821136af47258a2fb4491696b144dc). PR sem conflitos (`mergeable=true`, estado `clean`). O workflow não roda em `pull_request`, então não havia checks associados ao PR; o workflow em `main` e as validações locais foram concluídos com sucesso.
+- [GitHub Actions #46483468159](https://github.com/budokkan/bezier-lab/actions/runs/46483468159), disparado pelo push do merge: `Validate and build` e `Deploy to GitHub Pages`, ambos `success`.
+- GitHub Pages: `https://budokkan.github.io/bezier-lab/`. HTML, bundle JavaScript e folha CSS publicados responderam HTTP 200. O HTML referencia assets em `/bezier-lab/`, o título é `Bézier Lab — Academic Edition`, o bundle contém `Academic Edition · v1.1.0` e não contém o rótulo `em avaliação`; a CSS referencia as quatro fontes locais. A checagem foi de conteúdo servido, sem afirmar inspeção visual em navegador.
+- Tag anotada [`v1.1.0`](https://github.com/budokkan/bezier-lab/releases/tag/v1.1.0) aponta para o commit homologado `06abd455cd821136af47258a2fb4491696b144dc`. A [release Bézier Lab v1.1.0 — Academic Edition](https://github.com/budokkan/bezier-lab/releases/tag/v1.1.0) foi publicada em 2026-11-30 e confirmada como Latest. A tag e release [v1.0.0](https://github.com/budokkan/bezier-lab/releases/tag/v1.0.0) continuam preservadas e inalteradas.
+- Estado final do Git após o registro: branch `main` sincronizada com `origin/main`; branch de trabalho e alterações Academic Edition preservadas; nenhum arquivo de apresentação coletiva entrou no commit ou no deploy.
