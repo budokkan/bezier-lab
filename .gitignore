@@ -10,6 +10,14 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+coverage
+/.vite
+/.cache
+/.turbo
+/playwright-report
+/test-results
+*.tsbuildinfo
+.eslintcache
 *.local
 .env
 .env.*
@@ -25,3 +33,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Apresentação coletiva mantida apenas como referência local; não publicar.
+/apresentacao/README.md
+/apresentacao/referencia/Apresentacao_Curvas_de_Bezier.html

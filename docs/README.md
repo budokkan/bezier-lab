@@ -23,5 +23,10 @@ Este índice organiza os documentos acadêmicos, técnicos e operacionais do pro
 - [05.1 — Segurança das dependências](05.1-seguranca-dependencias.md)
 - [16 — Validação final](16-validacao-final.md)
 - [17 — Publicação no GitHub Pages](17-publicacao-github.md)
+- [21 — Reformulação visual Academic Edition](21-reformulacao-visual.md)
+- [22 — Limpeza e organização](22-limpeza-organizacao.md)
+- [23.1 — Refinamento visual Academic Edition](23.1-refinamento-visual.md)
+- [23.3 — Reorganização ergonômica do layout](23.3-reorganizacao-layout.md)
+- [25 — Publicação da Academic Edition](25-publicacao-academic-edition.md)
 
 Para visão geral, instalação e execução do aplicativo, consulte o [README principal](../README.md).
