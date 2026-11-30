@@ -18,7 +18,7 @@ No início da etapa, o branch era `main`, com alterações locais não commitada
 - `src/graphics/` contém conversões, interação geométrica e exportação SVG.
 - `src/components/` separa Canvas, controles e painéis. `App.tsx` coordena o estado e a composição da demonstração; por concentrar todos os modos e controles, é o ponto de maior acoplamento, mas a auditoria não identificou motivo para uma refatoração estrutural nesta entrega.
 - Build TypeScript e ESLint passaram; não foram encontrados `TODO`, `FIXME`, chamadas `console` ou uso do tipo TypeScript `any`. O texto `step="any"` em campos numéricos não é uso do tipo `any`.
-- Não foram identificados imports não usados pelo lint. Há arquivos estáticos sem referências encontradas na aplicação: `src/assets/hero.png`, `src/assets/react.svg`, `src/assets/vite.svg` e `public/icons.svg`. Foram mantidos por não afetarem a execução; podem ser removidos em uma limpeza futura caso não sejam recursos reservados.
+- Não foram identificados imports não usados pelo lint. Na etapa 16, quatro arquivos estáticos sem referências foram mantidos por não afetarem a execução. Na etapa 22, foram removidos após nova busca confirmar que não eram usados: `src/assets/hero.png`, `src/assets/react.svg`, `src/assets/vite.svg` e `public/icons.svg`.
 
 ## Auditoria matemática — APROVADO COM RESSALVAS
 

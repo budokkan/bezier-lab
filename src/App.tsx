@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import AnimationPanel, { type AnimationMode } from './components/AnimationPanel';
 import BezierCanvas from './components/BezierCanvas';
-import CollapsiblePanel from './components/CollapsiblePanel';
 import CurveControls from './components/CurveControls';
 import DeCasteljauPanel from './components/DeCasteljauPanel';
 import MatrixPanel from './components/MatrixPanel';
@@ -43,7 +43,16 @@ import type { CurveMode } from './types/bezier';
 import type { Point2D } from './types/geometry';
 import './App.css';
 
-type PanelId = 'fundamentals' | 'decasteljau' | 'matrix' | 'transformations' | 'svg' | null;
+type PanelId = 'fundamentals' | 'decasteljau' | 'matrix' | 'transformations' | 'animation' | 'svg';
+
+const FEATURE_TABS: readonly { id: PanelId; label: string }[] = [
+  { id: 'fundamentals', label: 'Fundamentos e Bernstein' },
+  { id: 'decasteljau', label: 'De Casteljau e comparação' },
+  { id: 'matrix', label: 'Representação matricial' },
+  { id: 'transformations', label: 'Transformações geométricas' },
+  { id: 'animation', label: 'Animação' },
+  { id: 'svg', label: 'Exportação SVG' },
+];
 
 const IDENTITY_TRANSFORM: TransformDraft = {
   dx: '0', dy: '0', angle: '0', sx: '1', sy: '1',
@@ -292,8 +301,17 @@ function App() {
     setSelectedPointIndex(null);
   }
 
-  function togglePanel(panel: PanelId) {
-    setOpenPanel((current) => current === panel ? null : panel);
+  function handleFeatureTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % FEATURE_TABS.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + FEATURE_TABS.length) % FEATURE_TABS.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = FEATURE_TABS.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextPanel = FEATURE_TABS[nextIndex]!;
+    setOpenPanel(nextPanel.id);
+    document.getElementById(`panel-tab-${nextPanel.id}`)?.focus();
   }
 
   function playAnimation() {
@@ -329,24 +347,64 @@ function App() {
     }
   }
 
+  const featurePanels: Record<PanelId, ReactNode> = {
+    fundamentals: <MathPanel mode={mode} controlPoints={controlPoints} t={t} weights={weights} curvePoint={curvePoint} />,
+    decasteljau: <DeCasteljauPanel levels={casteljauLevels} t={t} bernsteinPoint={bernsteinPoint} deCasteljauPoint={casteljauPoint} matrixPoint={matrixPoint} comparison={curveComparison} matrixComparison={matrixComparison} casteljauMatrixComparison={casteljauMatrixComparison} />,
+    matrix: <MatrixPanel controlPoints={controlPoints} t={t} result={matrixPoint} />,
+    transformations: <TransformationPanel draft={transformDraft} matrix={transformMatrix} transformedPoints={transformedPoints} transformedCurvePoint={transformedCurvePoint} transformedDirectPoint={transformedDirectPoint} invariance={invarianceComparison} valid={transformValid} onChange={updateTransformDraft} onApply={applyTransform} onReset={() => setTransformDraft({ ...IDENTITY_TRANSFORM })} />,
+    animation: <AnimationPanel
+      playing={isPlaying}
+      loop={loopAnimation}
+      mode={animationMode}
+      speed={animationSpeed}
+      duration={animationDuration}
+      t={t}
+      point={curvePoint}
+      tangent={tangent}
+      derivativeMagnitude={derivativeMagnitude}
+      orientationRadians={orientationRadians}
+      totalLength={arcLengthTable.totalLength}
+      travelledDistance={travelledDistance}
+      showTangent={showTangent}
+      showObject={showMovingObject}
+      showTrace={showTrace}
+      onPlay={playAnimation}
+      onPause={() => setIsPlaying(false)}
+      onRestart={restartAnimation}
+      onLoopChange={setLoopAnimation}
+      onModeChange={changeAnimationMode}
+      onSpeedChange={setAnimationSpeed}
+      onDurationChange={setAnimationDuration}
+      onShowTangentChange={setShowTangent}
+      onShowObjectChange={setShowMovingObject}
+      onShowTraceChange={setShowTrace}
+    />,
+    svg: <SvgExportPanel controlPoints={controlPoints} />,
+  };
+
   return (
     <main className={`app-shell${isPresentation ? ' is-presentation' : ''}`} ref={appShellRef}>
       <header className="topbar">
         <a className="brand" href="#inicio" aria-label="Bézier Lab, início">
           <span className="brand-mark" aria-hidden="true">B</span>
-          <span>Bézier <strong>Lab</strong></span>
+          <span className="brand-copy">
+            <span className="brand-title">Bézier Lab</span>
+            <span className="brand-subtitle">Laboratório de Álgebra Linear<br />e Computação Gráfica</span>
+          </span>
         </a>
         <div className="stage-label">
           <span className="status-dot" aria-hidden="true" />
           ETAPAS 04–15 <span className="stage-divider">/</span> CURVAS DE BÉZIER
         </div>
         <div className="presentation-actions">
+          <a className="github-link" href="https://github.com/budokkan/bezier-lab" target="_blank" rel="noreferrer">GitHub ↗</a>
           <button className="restore-button" type="button" aria-pressed={isPresentation} onClick={() => setIsPresentation((current) => !current)}>
             {isPresentation ? 'Sair da apresentação' : 'Modo apresentação'}
           </button>
           <button className="restore-button fullscreen-button" type="button" onClick={toggleFullscreen}>
             {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
           </button>
+          <span className="version-note">Bézier Lab — Academic Edition · v1.1.0</span>
         </div>
       </header>
 
@@ -360,88 +418,83 @@ function App() {
           </p>
         </section>
 
-        <BezierCanvas
-          mode={mode}
-          controlPoints={controlPoints}
-          previewControlPoints={hasTransformPreview ? transformedPoints : undefined}
-          previewCurveSamples={hasTransformPreview ? transformedSamples : undefined}
-          curveSamples={samples}
-          curvePoint={curvePoint}
-          tangent={tangent}
-          orientationRadians={orientationRadians}
-          showTangent={showTangent}
-          showMovingObject={showMovingObject}
-          showTrace={showTrace}
-          presentationMode={isPresentation}
-          deCasteljauLevels={casteljauLevels}
-          showDeCasteljau={showDeCasteljau}
-          selectedPointIndex={selectedPointIndex}
-          t={t}
-          onControlPointChange={handleControlPointDrag}
-          onSelectedPointChange={setSelectedPointIndex}
-        />
+        <div className="primary-layout">
+          <div className="primary-stage">
+            <BezierCanvas
+              mode={mode}
+              controlPoints={controlPoints}
+              previewControlPoints={hasTransformPreview ? transformedPoints : undefined}
+              previewCurveSamples={hasTransformPreview ? transformedSamples : undefined}
+              curveSamples={samples}
+              curvePoint={curvePoint}
+              tangent={tangent}
+              orientationRadians={orientationRadians}
+              showTangent={showTangent}
+              showMovingObject={showMovingObject}
+              showTrace={showTrace}
+              presentationMode={isPresentation}
+              deCasteljauLevels={casteljauLevels}
+              showDeCasteljau={showDeCasteljau}
+              selectedPointIndex={selectedPointIndex}
+              t={t}
+              onControlPointChange={handleControlPointDrag}
+              onSelectedPointChange={setSelectedPointIndex}
+            />
+          </div>
+          <aside className="lab-sidebar" aria-label="Controles e resultados da curva">
+            <CurveControls
+              mode={mode}
+              controlPoints={controlPoints}
+              inputValues={inputValues}
+              t={t}
+              hasInvalidInput={hasInvalidInput}
+              selectedPointIndex={selectedPointIndex}
+              showDeCasteljau={showDeCasteljau}
+              onModeChange={handleModeChange}
+              onCoordinateChange={handleCoordinateChange}
+              onTChange={handleTChange}
+              onShowDeCasteljauChange={setShowDeCasteljau}
+              onRestore={restoreCurrentMode}
+            />
+            {presentationNotice && <p className="validation-message presentation-notice" role="status">{presentationNotice}</p>}
 
-        <CurveControls
-          mode={mode}
-          controlPoints={controlPoints}
-          inputValues={inputValues}
-          t={t}
-          hasInvalidInput={hasInvalidInput}
-          selectedPointIndex={selectedPointIndex}
-          showDeCasteljau={showDeCasteljau}
-          onModeChange={handleModeChange}
-          onCoordinateChange={handleCoordinateChange}
-          onTChange={handleTChange}
-          onShowDeCasteljauChange={setShowDeCasteljau}
-          onRestore={restoreCurrentMode}
-        />
-
-        <AnimationPanel
-          playing={isPlaying}
-          loop={loopAnimation}
-          mode={animationMode}
-          speed={animationSpeed}
-          duration={animationDuration}
-          t={t}
-          point={curvePoint}
-          tangent={tangent}
-          derivativeMagnitude={derivativeMagnitude}
-          orientationRadians={orientationRadians}
-          totalLength={arcLengthTable.totalLength}
-          travelledDistance={travelledDistance}
-          showTangent={showTangent}
-          showObject={showMovingObject}
-          showTrace={showTrace}
-          onPlay={playAnimation}
-          onPause={() => setIsPlaying(false)}
-          onRestart={restartAnimation}
-          onLoopChange={setLoopAnimation}
-          onModeChange={changeAnimationMode}
-          onSpeedChange={setAnimationSpeed}
-          onDurationChange={setAnimationDuration}
-          onShowTangentChange={setShowTangent}
-          onShowObjectChange={setShowMovingObject}
-          onShowTraceChange={setShowTrace}
-        />
-        {presentationNotice && <p className="validation-message presentation-notice" role="status">{presentationNotice}</p>}
-
-        <nav className="panel-navigation" aria-label="Painéis de aprendizagem">
-          <CollapsiblePanel id="fundamentals" title="Fundamentos e Bernstein" eyebrow="CURVA ORIGINAL" expanded={openPanel === 'fundamentals'} onToggle={() => togglePanel('fundamentals')}>
-            <MathPanel mode={mode} controlPoints={controlPoints} t={t} weights={weights} curvePoint={curvePoint} />
-          </CollapsiblePanel>
-          <CollapsiblePanel id="decasteljau" title="De Casteljau e comparação" eyebrow="MÉTODOS DE AVALIAÇÃO" expanded={openPanel === 'decasteljau'} onToggle={() => togglePanel('decasteljau')}>
-            <DeCasteljauPanel levels={casteljauLevels} t={t} bernsteinPoint={bernsteinPoint} deCasteljauPoint={casteljauPoint} matrixPoint={matrixPoint} comparison={curveComparison} matrixComparison={matrixComparison} casteljauMatrixComparison={casteljauMatrixComparison} />
-          </CollapsiblePanel>
-          <CollapsiblePanel id="matrix" title="Representação matricial" eyebrow="T · M · G" expanded={openPanel === 'matrix'} onToggle={() => togglePanel('matrix')}>
-            <MatrixPanel controlPoints={controlPoints} t={t} result={matrixPoint} />
-          </CollapsiblePanel>
-          <CollapsiblePanel id="transformations" title="Transformações geométricas" eyebrow="PRÉVIA AFIM" expanded={openPanel === 'transformations'} onToggle={() => togglePanel('transformations')}>
-            <TransformationPanel draft={transformDraft} matrix={transformMatrix} transformedPoints={transformedPoints} transformedCurvePoint={transformedCurvePoint} transformedDirectPoint={transformedDirectPoint} invariance={invarianceComparison} valid={transformValid} onChange={updateTransformDraft} onApply={applyTransform} onReset={() => setTransformDraft({ ...IDENTITY_TRANSFORM })} />
-          </CollapsiblePanel>
-          <CollapsiblePanel id="svg-export" title="Exportação SVG" eyebrow="FORMATO VETORIAL" expanded={openPanel === 'svg'} onToggle={() => togglePanel('svg')}>
-            <SvgExportPanel controlPoints={controlPoints} />
-          </CollapsiblePanel>
-        </nav>
+            <section className="feature-navigation" aria-label="Funcionalidades matemáticas">
+              <div className="panel-tabs" role="tablist" aria-label="Selecionar funcionalidade">
+                {FEATURE_TABS.map(({ id, label }, index) => (
+                  <button
+                    aria-controls={`panel-content-${id}`}
+                    aria-selected={openPanel === id}
+                    className="feature-tab"
+                    id={`panel-tab-${id}`}
+                    key={id}
+                    onClick={() => setOpenPanel(id)}
+                    onKeyDown={(event) => handleFeatureTabKeyDown(event, index)}
+                    role="tab"
+                    tabIndex={openPanel === id ? 0 : -1}
+                    type="button"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="feature-panel-stack">
+                {FEATURE_TABS.map(({ id }) => (
+                  <div
+                    aria-labelledby={`panel-tab-${id}`}
+                    className="feature-panel"
+                    hidden={openPanel !== id}
+                    id={`panel-content-${id}`}
+                    key={id}
+                    role="tabpanel"
+                    tabIndex={0}
+                  >
+                    {featurePanels[id]}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </aside>
+        </div>
 
         <section className="concept-strip" aria-label="Conceitos das curvas de Bézier">
           <article><span className="concept-number">01</span><div><h3>Pontos de controle</h3><p>Definem a forma e o grau da curva.</p></div></article>

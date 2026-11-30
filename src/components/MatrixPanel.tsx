@@ -12,11 +12,13 @@ function MatrixView({ label, values }: { label: string; values: Matrix }) {
   return (
     <div className="matrix-view">
       <span>{label}</span>
-      <table aria-label={label}><tbody>{values.map((row, rowIndex) => (
-        <tr key={rowIndex}>{row.map((value, columnIndex) => (
-          <td key={columnIndex}>{Number(value.toPrecision(6))}</td>
-        ))}</tr>
-      ))}</tbody></table>
+      <div className="matrix-brackets">
+        <table aria-label={label}><tbody>{values.map((row, rowIndex) => (
+          <tr key={rowIndex}>{row.map((value, columnIndex) => (
+            <td key={columnIndex}>{Number(value.toPrecision(6))}</td>
+          ))}</tr>
+        ))}</tbody></table>
+      </div>
     </div>
   );
 }

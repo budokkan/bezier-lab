@@ -29,7 +29,19 @@ interface BezierCanvasProps {
 
 const DEFAULT_SCALE = 40;
 const POINT_DRAG_INSET = 8;
-const LEVEL_COLORS = ['#f0b86a', '#a98afb', '#78d7a5', '#ed947e'];
+const CSS_TOKEN_CACHE = new Map<string, string>();
+
+function cssColor(name: string): string {
+  const cached = CSS_TOKEN_CACHE.get(name);
+  if (cached) return cached;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  CSS_TOKEN_CACHE.set(name, value);
+  return value;
+}
+
+const cssFont = cssColor;
+
+const LEVEL_COLOR_TOKENS = ['--lv1', '--lv2', '--lv3'];
 
 function getGridStep(scale: number): number {
   const target = 56 / scale;
@@ -44,9 +56,120 @@ function formatCoordinate(value: number): string {
   return Object.is(rounded, -0) ? '0' : String(rounded);
 }
 
+interface LabelBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+interface LabelCandidate {
+  dx: number;
+  dy: number;
+  align: CanvasTextAlign;
+  baseline: CanvasTextBaseline;
+}
+
+interface PointObstacle {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+class CanvasLabelLayout {
+  private readonly labels: LabelBounds[] = [];
+  private readonly obstacles: PointObstacle[] = [];
+  private readonly width: number;
+  private readonly height: number;
+
+  constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
+  }
+
+  reservePoint(id: string, point: Point2D, config: CoordinateSystemConfig, radius: number): void {
+    const canvasPoint = mathToCanvas(point, config);
+    this.obstacles.push({ ...canvasPoint, id, radius });
+  }
+
+  draw(
+    context: CanvasRenderingContext2D,
+    text: string,
+    anchor: Point2D,
+    options: {
+      font: string;
+      fontSize: number;
+      color: string;
+      ignoreObstacleId?: string;
+      candidates: readonly LabelCandidate[];
+    },
+  ): void {
+    context.save();
+    context.font = options.font;
+    const padding = Math.max(2, options.fontSize * 0.18);
+    const textWidth = context.measureText(text).width;
+    const textHeight = options.fontSize * 1.35;
+    let best: { candidate: LabelCandidate; bounds: LabelBounds; score: number } | null = null;
+
+    for (const candidate of options.candidates) {
+      const x = anchor.x + candidate.dx;
+      const y = anchor.y + candidate.dy;
+      const left = candidate.align === 'center' ? x - textWidth / 2 : candidate.align === 'right' ? x - textWidth : x;
+      const top = candidate.baseline === 'middle' ? y - textHeight / 2 : candidate.baseline === 'bottom' ? y - textHeight : y;
+      const bounds = { left: left - padding, top: top - padding, right: left + textWidth + padding, bottom: top + textHeight + padding };
+      const overflow = Math.max(0, -bounds.left) + Math.max(0, -bounds.top)
+        + Math.max(0, bounds.right - this.width) + Math.max(0, bounds.bottom - this.height);
+      const labelCollisions = this.labels.reduce((count, label) => count + (CanvasLabelLayout.intersects(bounds, label) ? 1 : 0), 0);
+      const markerCollisions = this.obstacles.reduce((count, obstacle) => {
+        if (obstacle.id === options.ignoreObstacleId) return count;
+        const closestX = Math.max(bounds.left, Math.min(obstacle.x, bounds.right));
+        const closestY = Math.max(bounds.top, Math.min(obstacle.y, bounds.bottom));
+        return count + (Math.hypot(obstacle.x - closestX, obstacle.y - closestY) < obstacle.radius + 2 ? 1 : 0);
+      }, 0);
+      const score = overflow * 10 + labelCollisions * 100 + markerCollisions * 100;
+      if (!best || score < best.score) best = { candidate, bounds, score };
+      if (score === 0) break;
+    }
+
+    if (best) {
+      const { candidate, bounds } = best;
+      this.labels.push(bounds);
+      context.fillStyle = cssColor('--paper2');
+      context.fillRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+      context.fillStyle = options.color;
+      context.textAlign = candidate.align;
+      context.textBaseline = candidate.baseline;
+      context.fillText(text, anchor.x + candidate.dx, anchor.y + candidate.dy);
+    }
+    context.restore();
+  }
+
+  private static intersects(a: LabelBounds, b: LabelBounds): boolean {
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+}
+
+const POINT_LABEL_CANDIDATES: readonly LabelCandidate[] = [
+  { dx: 10, dy: -9, align: 'left', baseline: 'bottom' },
+  { dx: 10, dy: 10, align: 'left', baseline: 'top' },
+  { dx: -10, dy: -9, align: 'right', baseline: 'bottom' },
+  { dx: -10, dy: 10, align: 'right', baseline: 'top' },
+  { dx: 0, dy: -12, align: 'center', baseline: 'bottom' },
+  { dx: 0, dy: 13, align: 'center', baseline: 'top' },
+];
+
+const AXIS_LABEL_CANDIDATES: readonly LabelCandidate[] = [
+  { dx: 0, dy: 0, align: 'center', baseline: 'top' },
+  { dx: 0, dy: -18, align: 'center', baseline: 'bottom' },
+  { dx: 9, dy: 0, align: 'left', baseline: 'middle' },
+  { dx: -9, dy: 0, align: 'right', baseline: 'middle' },
+];
+
 function drawCoordinatePlane(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
+  labels: CanvasLabelLayout,
   labelScale = 1,
 ): void {
   const { width, height, scale } = config;
@@ -59,26 +182,28 @@ function drawCoordinatePlane(
   const lastY = Math.floor((height / 2) / gridSpacing) * gridStep;
 
   context.clearRect(0, 0, width, height);
-  context.fillStyle = '#0c1422';
+  context.fillStyle = cssColor('--paper2');
   context.fillRect(0, 0, width, height);
 
-  context.lineWidth = 1;
-  context.strokeStyle = '#1b2a3d';
-  context.beginPath();
-  for (let x = firstX; x <= lastX; x += gridStep) {
-    const canvasX = mathToCanvas({ x, y: 0 }, config).x;
-    context.moveTo(Math.round(canvasX) + 0.5, 0);
-    context.lineTo(Math.round(canvasX) + 0.5, height);
+  if (origin.x >= 0 && origin.x <= width && origin.y >= 0 && origin.y <= height) {
+    labels.reservePoint('origin', { x: 0, y: 0 }, config, 5 * labelScale);
   }
-  for (let y = firstY; y <= lastY; y += gridStep) {
-    const canvasY = mathToCanvas({ x: 0, y }, config).y;
-    context.moveTo(0, Math.round(canvasY) + 0.5);
-    context.lineTo(width, Math.round(canvasY) + 0.5);
+
+  context.lineWidth = 1;
+  context.strokeStyle = cssColor('--grid');
+  context.beginPath();
+  for (let x = 0; x <= width; x += 32) {
+    context.moveTo(Math.round(x) + 0.5, 0);
+    context.lineTo(Math.round(x) + 0.5, height);
+  }
+  for (let y = 0; y <= height; y += 32) {
+    context.moveTo(0, Math.round(y) + 0.5);
+    context.lineTo(width, Math.round(y) + 0.5);
   }
   context.stroke();
 
-  context.strokeStyle = '#65c9d5';
-  context.lineWidth = 1.5;
+  context.strokeStyle = cssColor('--curve');
+  context.lineWidth = 1.7 * labelScale;
   context.beginPath();
   if (origin.y >= 0 && origin.y <= height) {
     context.moveTo(0, Math.round(origin.y) + 0.5);
@@ -90,34 +215,50 @@ function drawCoordinatePlane(
   }
   context.stroke();
 
-  context.fillStyle = '#d9e5ef';
-  context.font = `${12 * labelScale}px Inter, ui-sans-serif, system-ui, sans-serif`;
-  context.textBaseline = 'top';
-  context.textAlign = 'center';
+  const axisFontSize = 14 * labelScale;
+  const axisFont = `${axisFontSize}px ${cssFont('--sans')}`;
   for (let x = firstX; x <= lastX; x += gridStep) {
     if (x === 0) continue;
     const canvasX = mathToCanvas({ x, y: 0 }, config).x;
     const labelY = origin.y >= 0 && origin.y <= height ? origin.y + 8 * labelScale : 8 * labelScale;
-    if (labelY < height - 14) context.fillText(formatCoordinate(x), canvasX, labelY);
+    labels.draw(context, formatCoordinate(x), { x: canvasX, y: labelY }, {
+      font: axisFont,
+      fontSize: axisFontSize,
+      color: cssColor('--ink'),
+      candidates: AXIS_LABEL_CANDIDATES,
+    });
   }
 
-  context.textAlign = 'left';
-  context.textBaseline = 'middle';
+  const verticalAxisCandidates: readonly LabelCandidate[] = [
+    { dx: 8 * labelScale, dy: 0, align: 'left', baseline: 'middle' },
+    { dx: -8 * labelScale, dy: 0, align: 'right', baseline: 'middle' },
+    { dx: 8 * labelScale, dy: -16 * labelScale, align: 'left', baseline: 'bottom' },
+    { dx: 8 * labelScale, dy: 16 * labelScale, align: 'left', baseline: 'top' },
+  ];
   for (let y = firstY; y <= lastY; y += gridStep) {
     if (y === 0) continue;
     const canvasY = mathToCanvas({ x: 0, y }, config).y;
     const labelX = origin.x >= 0 && origin.x <= width ? origin.x + 8 * labelScale : 8 * labelScale;
-    if (labelX < width - 30) context.fillText(formatCoordinate(y), labelX, canvasY);
+    labels.draw(context, formatCoordinate(y), { x: labelX, y: canvasY }, {
+      font: axisFont,
+      fontSize: axisFontSize,
+      color: cssColor('--ink'),
+      candidates: verticalAxisCandidates,
+    });
   }
 
   if (origin.x >= 0 && origin.x <= width && origin.y >= 0 && origin.y <= height) {
-    context.fillStyle = '#f0b86a';
+    context.fillStyle = cssColor('--point');
     context.beginPath();
-    context.arc(origin.x, origin.y, 3.5, 0, Math.PI * 2);
+    context.arc(origin.x, origin.y, 4.5 * labelScale, 0, Math.PI * 2);
     context.fill();
-    context.textAlign = 'left';
-    context.textBaseline = 'top';
-    context.fillText('(0, 0)', origin.x + 8, origin.y + 8);
+    labels.draw(context, '(0, 0)', { x: origin.x, y: origin.y }, {
+      font: axisFont,
+      fontSize: axisFontSize,
+      color: cssColor('--ink'),
+      ignoreObstacleId: 'origin',
+      candidates: POINT_LABEL_CANDIDATES,
+    });
   }
 }
 
@@ -127,7 +268,7 @@ function drawControlPolygon(
   controlPoints: readonly Point2D[],
 ): void {
   if (controlPoints.length < 2) return;
-  context.strokeStyle = '#73869b';
+  context.strokeStyle = cssColor('--faint');
   context.lineWidth = 1.5;
   context.setLineDash([6, 5]);
   context.beginPath();
@@ -144,10 +285,11 @@ function drawCurve(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
   samples: readonly Point2D[],
+  labelScale: number,
 ): void {
   if (samples.length < 2) return;
-  context.strokeStyle = '#65c9d5';
-  context.lineWidth = 3;
+  context.strokeStyle = cssColor('--curve');
+  context.lineWidth = 3.2 * labelScale;
   context.lineCap = 'round';
   context.lineJoin = 'round';
   context.beginPath();
@@ -164,10 +306,12 @@ function drawPreviewGeometry(
   config: CoordinateSystemConfig,
   points: readonly Point2D[],
   samples: readonly Point2D[],
+  labels: CanvasLabelLayout,
+  labelScale: number,
 ): void {
   if (points.length < 2) return;
-  context.strokeStyle = '#ed947e';
-  context.lineWidth = 1.5;
+  context.strokeStyle = cssColor('--lv2');
+  context.lineWidth = 1.5 * labelScale;
   context.setLineDash([4, 4]);
   context.beginPath();
   points.forEach((point, index) => {
@@ -177,8 +321,8 @@ function drawPreviewGeometry(
   });
   context.stroke();
   context.setLineDash([]);
-  context.strokeStyle = '#ed947e';
-  context.lineWidth = 2;
+  context.strokeStyle = cssColor('--lv2');
+  context.lineWidth = 2 * labelScale;
   context.beginPath();
   samples.forEach((point, index) => {
     const canvasPoint = mathToCanvas(point, config);
@@ -186,7 +330,10 @@ function drawPreviewGeometry(
     else context.lineTo(canvasPoint.x, canvasPoint.y);
   });
   context.stroke();
-  points.forEach((point, index) => drawPoint(context, config, point, `F(P${index})`, '#ed947e', 4));
+  points.forEach((point, index) => drawPoint(
+    context, config, point, `F(P${index})`, cssColor('--lv2'), 4.5 * labelScale,
+    labels, `preview-${index}`, false, labelScale,
+  ));
 }
 
 function drawTrace(
@@ -195,14 +342,16 @@ function drawTrace(
   samples: readonly Point2D[],
   currentPoint: Point2D,
   t: number,
+  labelScale: number,
 ): void {
   if (samples.length < 2 || t <= 0) return;
   const lastIndex = Math.min(samples.length - 1, Math.floor(t * (samples.length - 1)));
   const tracePoints = samples.slice(0, lastIndex + 1);
   tracePoints.push(currentPoint);
-  context.strokeStyle = '#f0b86a';
-  context.lineWidth = 3.5;
+  context.strokeStyle = cssColor('--point');
+  context.lineWidth = 2.5 * labelScale;
   context.lineCap = 'round';
+  context.setLineDash([5, 4]);
   context.beginPath();
   tracePoints.forEach((point, index) => {
     const canvasPoint = mathToCanvas(point, config);
@@ -210,6 +359,7 @@ function drawTrace(
     else context.lineTo(canvasPoint.x, canvasPoint.y);
   });
   context.stroke();
+  context.setLineDash([]);
 }
 
 function drawTangentArrow(
@@ -217,27 +367,37 @@ function drawTangentArrow(
   config: CoordinateSystemConfig,
   point: Point2D,
   tangent: Vector2D,
+  labels: CanvasLabelLayout,
+  labelScale: number,
 ): void {
   const length = Math.hypot(tangent.x, tangent.y);
   if (length === 0) return;
   const origin = mathToCanvas(point, config);
-  const end = { x: origin.x + tangent.x / length * 54, y: origin.y - tangent.y / length * 54 };
+  const end = { x: origin.x + tangent.x / length * 62 * labelScale, y: origin.y - tangent.y / length * 62 * labelScale };
   const angle = Math.atan2(end.y - origin.y, end.x - origin.x);
-  context.strokeStyle = '#a98afb';
-  context.lineWidth = 2;
+  context.strokeStyle = cssColor('--lv3');
+  context.lineWidth = 2 * labelScale;
   context.beginPath();
   context.moveTo(origin.x, origin.y);
   context.lineTo(end.x, end.y);
   context.moveTo(end.x, end.y);
-  context.lineTo(end.x - 9 * Math.cos(angle - Math.PI / 6), end.y - 9 * Math.sin(angle - Math.PI / 6));
+  context.lineTo(end.x - 10 * labelScale * Math.cos(angle - Math.PI / 6), end.y - 10 * labelScale * Math.sin(angle - Math.PI / 6));
   context.moveTo(end.x, end.y);
-  context.lineTo(end.x - 9 * Math.cos(angle + Math.PI / 6), end.y - 9 * Math.sin(angle + Math.PI / 6));
+  context.lineTo(end.x - 10 * labelScale * Math.cos(angle + Math.PI / 6), end.y - 10 * labelScale * Math.sin(angle + Math.PI / 6));
   context.stroke();
-  context.fillStyle = '#d3c1ff';
-  context.font = '600 11px Inter, ui-sans-serif, system-ui, sans-serif';
-  context.textAlign = 'left';
-  context.textBaseline = 'bottom';
-  context.fillText("B′(t)", end.x + 4, end.y - 4);
+  const fontSize = 13 * labelScale;
+  labels.draw(context, "B′(t)", end, {
+    font: `600 ${fontSize}px ${cssFont('--sans')}`,
+    fontSize,
+    color: cssColor('--lv3'),
+    candidates: [
+      { dx: 7, dy: -7, align: 'left', baseline: 'bottom' },
+      { dx: -7, dy: -7, align: 'right', baseline: 'bottom' },
+      { dx: 7, dy: 7, align: 'left', baseline: 'top' },
+      { dx: -7, dy: 7, align: 'right', baseline: 'top' },
+      { dx: 0, dy: -12, align: 'center', baseline: 'bottom' },
+    ],
+  });
 }
 
 function drawMovingObject(
@@ -245,25 +405,26 @@ function drawMovingObject(
   config: CoordinateSystemConfig,
   point: Point2D,
   orientationRadians: number | null,
+  labelScale: number,
 ): void {
   const center = mathToCanvas(point, config);
   context.save();
   context.translate(center.x, center.y);
   if (orientationRadians === null) {
-    context.fillStyle = '#f0b86a';
+    context.fillStyle = cssColor('--point');
     context.beginPath();
-    context.arc(0, 0, 6, 0, Math.PI * 2);
+    context.arc(0, 0, 7 * labelScale, 0, Math.PI * 2);
     context.fill();
   } else {
     context.rotate(-orientationRadians);
-    context.fillStyle = '#f0b86a';
-    context.strokeStyle = '#fff0d1';
+    context.fillStyle = cssColor('--point');
+    context.strokeStyle = cssColor('--paper2');
     context.lineWidth = 1;
     context.beginPath();
-    context.moveTo(12, 0);
-    context.lineTo(-7, -6);
-    context.lineTo(-3, 0);
-    context.lineTo(-7, 6);
+    context.moveTo(14 * labelScale, 0);
+    context.lineTo(-8 * labelScale, -7 * labelScale);
+    context.lineTo(-4 * labelScale, 0);
+    context.lineTo(-8 * labelScale, 7 * labelScale);
     context.closePath();
     context.fill();
     context.stroke();
@@ -276,24 +437,38 @@ function drawDirectionArrow(
   config: CoordinateSystemConfig,
   start: Point2D,
   end: Point2D,
+  labels: CanvasLabelLayout,
+  labelScale: number,
 ): void {
   const a = mathToCanvas(start, config);
   const b = mathToCanvas(end, config);
   const angle = Math.atan2(b.y - a.y, b.x - a.x);
-  const headLength = 11;
-  context.strokeStyle = '#f0b86a';
-  context.lineWidth = 2;
+  const headLength = 12 * labelScale;
+  context.strokeStyle = cssColor('--point');
+  context.lineWidth = 2 * labelScale;
   context.beginPath();
   context.moveTo(b.x, b.y);
   context.lineTo(b.x - headLength * Math.cos(angle - Math.PI / 6), b.y - headLength * Math.sin(angle - Math.PI / 6));
   context.moveTo(b.x, b.y);
   context.lineTo(b.x - headLength * Math.cos(angle + Math.PI / 6), b.y - headLength * Math.sin(angle + Math.PI / 6));
   context.stroke();
-  context.fillStyle = '#f0b86a';
-  context.font = '600 11px Inter, ui-sans-serif, system-ui, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText('AB', (a.x + b.x) / 2 - Math.sin(angle) * 13, (a.y + b.y) / 2 + Math.cos(angle) * 13);
+  const fontSize = 13 * labelScale;
+  const labelAnchor = {
+    x: (a.x + b.x) / 2 - Math.sin(angle) * 16 * labelScale,
+    y: (a.y + b.y) / 2 + Math.cos(angle) * 16 * labelScale,
+  };
+  labels.draw(context, 'AB', labelAnchor, {
+    font: `600 ${fontSize}px ${cssFont('--sans')}`,
+    fontSize,
+    color: cssColor('--point'),
+    candidates: [
+      { dx: 0, dy: 0, align: 'center', baseline: 'middle' },
+      { dx: 0, dy: -12, align: 'center', baseline: 'bottom' },
+      { dx: 0, dy: 12, align: 'center', baseline: 'top' },
+      { dx: -10, dy: 0, align: 'right', baseline: 'middle' },
+      { dx: 10, dy: 0, align: 'left', baseline: 'middle' },
+    ],
+  });
 }
 
 function drawPoint(
@@ -303,12 +478,14 @@ function drawPoint(
   label: string,
   color: string,
   radius: number,
+  labels: CanvasLabelLayout,
+  markerId: string,
   selected = false,
   labelScale = 1,
 ): void {
   const canvasPoint = mathToCanvas(point, config);
   if (selected) {
-    context.strokeStyle = '#f7fbff';
+    context.strokeStyle = cssColor('--ink');
     context.lineWidth = 2;
     context.beginPath();
     context.arc(canvasPoint.x, canvasPoint.y, radius + 5, 0, Math.PI * 2);
@@ -318,29 +495,34 @@ function drawPoint(
   context.beginPath();
   context.arc(canvasPoint.x, canvasPoint.y, radius, 0, Math.PI * 2);
   context.fill();
-  context.font = `600 ${12 * labelScale}px Inter, ui-sans-serif, system-ui, sans-serif`;
-  context.textAlign = 'left';
-  context.textBaseline = 'bottom';
-  context.fillStyle = '#e9f0f6';
-  context.fillText(
-    `${label} (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)})`,
-    canvasPoint.x + 9 * labelScale,
-    canvasPoint.y - 7 * labelScale,
-  );
+  const fontSize = 14 * labelScale;
+  labels.draw(context, `${label} (${formatCoordinate(point.x)}, ${formatCoordinate(point.y)})`, canvasPoint, {
+    font: `600 ${fontSize}px ${cssFont('--sans')}`,
+    fontSize,
+    color: cssColor('--ink'),
+    ignoreObstacleId: markerId,
+    candidates: POINT_LABEL_CANDIDATES.map((candidate) => ({
+      ...candidate,
+      dx: candidate.dx * labelScale,
+      dy: candidate.dy * labelScale,
+    })),
+  });
 }
 
 function drawDeCasteljauConstruction(
   context: CanvasRenderingContext2D,
   config: CoordinateSystemConfig,
   levels: readonly (readonly Point2D[])[],
+  labels: CanvasLabelLayout,
+  labelScale: number,
 ): void {
   for (let levelIndex = 1; levelIndex < levels.length - 1; levelIndex += 1) {
     const level = levels[levelIndex]!;
-    const color = LEVEL_COLORS[(levelIndex - 1) % LEVEL_COLORS.length]!;
+    const color = cssColor(LEVEL_COLOR_TOKENS[(levelIndex - 1) % LEVEL_COLOR_TOKENS.length]!);
     const prefix = String.fromCharCode(80 + levelIndex);
 
     context.strokeStyle = color;
-    context.lineWidth = 2;
+    context.lineWidth = 2 * labelScale;
     context.setLineDash([]);
     context.beginPath();
     level.forEach((point, index) => {
@@ -351,7 +533,7 @@ function drawDeCasteljauConstruction(
     context.stroke();
 
     level.forEach((point, index) => {
-      drawPoint(context, config, point, `${prefix}${index}`, color, 4);
+      drawPoint(context, config, point, `${prefix}${index}`, color, 4.5 * labelScale, labels, `level-${levelIndex}-${index}`, false, labelScale);
     });
   }
 }
@@ -367,27 +549,30 @@ function drawCurveGeometry(
   showDeCasteljau: boolean,
   selectedPointIndex: number | null,
   t: number,
+  labels: CanvasLabelLayout,
   labelScale: number,
 ): void {
   drawControlPolygon(context, config, controlPoints);
-  if (showDeCasteljau) drawDeCasteljauConstruction(context, config, levels);
-  drawCurve(context, config, curveSamples);
+  if (showDeCasteljau) drawDeCasteljauConstruction(context, config, levels, labels, labelScale);
+  drawCurve(context, config, curveSamples, labelScale);
 
   if (mode === 'interpolation') {
-    drawDirectionArrow(context, config, controlPoints[0]!, controlPoints[1]!);
+    drawDirectionArrow(context, config, controlPoints[0]!, controlPoints[1]!, labels, labelScale);
   }
 
   controlPoints.forEach((point, index) => {
     const label = mode === 'interpolation' ? (index === 0 ? 'A' : 'B') : `P${index}`;
-    drawPoint(context, config, point, label, '#f0b86a', 5, selectedPointIndex === index, labelScale);
+    drawPoint(context, config, point, label, cssColor('--point'), 6 * labelScale, labels, `control-${index}`, selectedPointIndex === index, labelScale);
   });
   drawPoint(
     context,
     config,
     curvePoint,
     mode === 'interpolation' ? `P(${t.toFixed(2)})` : `B(${t.toFixed(2)})`,
-    '#f0719b',
-    6,
+    cssColor('--curve'),
+    7 * labelScale,
+    labels,
+    'curve-point',
     false,
     labelScale,
   );
@@ -441,8 +626,19 @@ export default function BezierCanvas({
     canvas.height = Math.round(size.height * pixelRatio);
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const config = { width: size.width, height: size.height, scale };
-    const labelScale = presentationMode ? 1.35 : 1;
-    drawCoordinatePlane(context, config, labelScale);
+    const labelScale = presentationMode ? 1.5 : 1;
+    const labels = new CanvasLabelLayout(size.width, size.height);
+    controlPoints.forEach((point, index) => labels.reservePoint(`control-${index}`, point, config, 6 * labelScale));
+    labels.reservePoint('curve-point', curvePoint, config, 7 * labelScale);
+    if (showDeCasteljau) {
+      for (let levelIndex = 1; levelIndex < levels.length - 1; levelIndex += 1) {
+        levels[levelIndex]!.forEach((point, pointIndex) =>
+          labels.reservePoint(`level-${levelIndex}-${pointIndex}`, point, config, 4.5 * labelScale));
+      }
+    }
+    previewControlPoints?.forEach((point, index) =>
+      labels.reservePoint(`preview-${index}`, point, config, 4.5 * labelScale));
+    drawCoordinatePlane(context, config, labels, labelScale);
     drawCurveGeometry(
       context,
       config,
@@ -454,13 +650,14 @@ export default function BezierCanvas({
       showDeCasteljau,
       selectedPointIndex,
       t,
+      labels,
       labelScale,
     );
-    if (showTrace) drawTrace(context, config, curveSamples, curvePoint, t);
-    if (showTangent && orientationRadians !== null) drawTangentArrow(context, config, curvePoint, tangent);
-    if (showMovingObject) drawMovingObject(context, config, curvePoint, orientationRadians);
+    if (showTrace) drawTrace(context, config, curveSamples, curvePoint, t, labelScale);
+    if (showTangent && orientationRadians !== null) drawTangentArrow(context, config, curvePoint, tangent, labels, labelScale);
+    if (showMovingObject) drawMovingObject(context, config, curvePoint, orientationRadians, labelScale);
     if (previewControlPoints && previewCurveSamples) {
-      drawPreviewGeometry(context, config, previewControlPoints, previewCurveSamples);
+      drawPreviewGeometry(context, config, previewControlPoints, previewCurveSamples, labels, labelScale);
     }
   }, [controlPoints, curvePoint, curveSamples, levels, mode, orientationRadians, presentationMode, previewControlPoints, previewCurveSamples, scale, selectedPointIndex, showDeCasteljau, showMovingObject, showTangent, showTrace, size, t, tangent]);
 
