@@ -28,5 +28,6 @@ Este índice organiza os documentos acadêmicos, técnicos e operacionais do pro
 - [23.1 — Refinamento visual Academic Edition](23.1-refinamento-visual.md)
 - [23.3 — Reorganização ergonômica do layout](23.3-reorganizacao-layout.md)
 - [25 — Publicação da Academic Edition](25-publicacao-academic-edition.md)
+- [30 — Correção da exportação SVG](30-correcao-exportacao-svg.md)
 
 Para visão geral, instalação e execução do aplicativo, consulte o [README principal](../README.md).

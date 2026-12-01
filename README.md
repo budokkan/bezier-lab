@@ -1,6 +1,6 @@
 # Bézier Lab — Academic Edition
 
-**v1.1.0** · [Aplicação no GitHub Pages](https://budokkan.github.io/bezier-lab/) · [Repositório](https://github.com/budokkan/bezier-lab)
+**v1.1.1 — SVG Export Fix** · [Aplicação no GitHub Pages](https://budokkan.github.io/bezier-lab/) · [Repositório](https://github.com/budokkan/bezier-lab)
 
 ![Deploy to GitHub Pages](https://github.com/budokkan/bezier-lab/actions/workflows/deploy.yml/badge.svg?branch=main)
 ![Licença MIT](https://img.shields.io/github/license/budokkan/bezier-lab)
@@ -54,9 +54,9 @@ Após instalar dependências com `npm ci` (ou com `node_modules/` existente), o 
 
 ## Testes e publicação
 
-O Vitest contém **97 testes em 14 arquivos** para vetores, matrizes, coordenadas, interpolação, Bernstein, curvas, derivadas, arco, transformações, exportação SVG e interação geométrica. O GitHub Actions executa lint, testes e build. O Vite gera os arquivos com a base `/bezier-lab/`, configurada para o GitHub Pages deste repositório.
+O Vitest contém **101 testes em 14 arquivos** para vetores, matrizes, coordenadas, interpolação, Bernstein, curvas, derivadas, arco, transformações, exportação SVG e interação geométrica. O GitHub Actions executa lint, testes e build. O Vite gera os arquivos com a base `/bezier-lab/`, configurada para o GitHub Pages deste repositório.
 
-Aplicação: [https://budokkan.github.io/bezier-lab/](https://budokkan.github.io/bezier-lab/) · Release: [v1.1.0](https://github.com/budokkan/bezier-lab/releases/tag/v1.1.0).
+Aplicação: [https://budokkan.github.io/bezier-lab/](https://budokkan.github.io/bezier-lab/) · Release: [v1.1.1 — SVG Export Fix](https://github.com/budokkan/bezier-lab/releases/tag/v1.1.1).
 
 ## Estrutura do projeto
 
@@ -72,4 +72,4 @@ A apresentação HTML coletiva usada como referência visual é preservada somen
 
 ## Documentação e licença
 
-Consulte o [índice da documentação](docs/README.md), o [histórico de versões](CHANGELOG.md) e o [registro da publicação v1.1.0](docs/25-publicacao-academic-edition.md). Distribuído sob a [Licença MIT](LICENSE).
+Consulte o [índice da documentação](docs/README.md), o [histórico de versões](CHANGELOG.md), o [registro da publicação v1.1.0](docs/25-publicacao-academic-edition.md) e a [correção/publicação v1.1.1](docs/30-correcao-exportacao-svg.md). Distribuído sob a [Licença MIT](LICENSE).

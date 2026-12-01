@@ -25,7 +25,7 @@ describe('exportação nativa SVG de Bézier', () => {
     expect(box.width).toBeGreaterThan(11);
     expect(box.height).toBeGreaterThan(7);
     expect(svg).toContain(`viewBox="0 0 ${Number(box.width.toPrecision(12))} ${Number(box.height.toPrecision(12))}"`);
-    expect(svg).toContain('stroke="#3aafbd"');
+    expect(svg).toContain('stroke="#2F5D7C"');
   });
 
   it('trata pontos e curvas degeneradas e permite ocultar ou incluir controles', () => {
@@ -34,6 +34,54 @@ describe('exportação nativa SVG de Bézier', () => {
     expect(createBezierSvg(same)).not.toContain('<circle');
     expect(createBezierSvg(same, true)).toContain('<circle');
     expect(createBezierSvg(same, true)).toContain('<polyline');
+  });
+
+  it('usa dimensões físicas independentes das coordenadas e mantém proporção', () => {
+    const tiny: Point2D[] = [{ x: 0, y: 0 }, { x: 0.001, y: 0.002 }];
+    const svg = createBezierSvg(tiny);
+    expect(svg).toContain('width="1000px"');
+    expect(svg).toMatch(/height="\d+(\.\d+)?px"/);
+    expect(svg).toContain('viewBox="0 0 ');
+    expect(svg).toContain('stroke="#2F5D7C"');
+    expect(svg).not.toContain('<circle');
+    expect(svg).not.toContain('<polyline');
+  });
+
+  it('escala traços e inclui a identidade visual dos controles', () => {
+    const svg = createBezierSvg([{ x: 0, y: 0 }, { x: 1, y: 4 }, { x: 3, y: 1 }, { x: 5, y: 0 }], true);
+    expect(svg).toContain('stroke="#66707B"');
+    expect(svg).toContain('fill="#B07D2B"');
+    expect(svg).toContain('stroke-width=');
+    expect(svg).toContain('stroke-dasharray=');
+  });
+
+  it('mantém horizontais, verticais, coincidentes e extremos finitos visíveis', () => {
+    const cases: Point2D[][] = [
+      [{ x: 0, y: 2 }, { x: 10, y: 2 }],
+      [{ x: 2, y: 0 }, { x: 2, y: 10 }],
+      [{ x: 8, y: -3 }, { x: 8, y: -3 }],
+      [{ x: -1e308, y: 0 }, { x: 1e308, y: 1e308 }],
+    ];
+    for (const points of cases) {
+      const svg = createBezierSvg(points, true);
+      expect(svg).toMatch(/(?:width|height)="1000px"/);
+      expect(svg).not.toMatch(/(?:NaN|Infinity)/);
+      expect(svg).toContain('<path');
+      expect(svg).toContain('<circle');
+    }
+  });
+
+  it('exporta Béziers linear, quadrática e cúbica com dimensões visuais padrão', () => {
+    const curves: Point2D[][] = [
+      [{ x: 0, y: 0 }, { x: 2, y: 3 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 3 }, { x: 2, y: 0 }],
+      [{ x: 0, y: 0 }, { x: 1, y: 3 }, { x: 2, y: -2 }, { x: 3, y: 0 }],
+    ];
+    for (const [index, points] of curves.entries()) {
+      const svg = createBezierSvg(points);
+      expect(svg).toContain(`grau ${index + 1}`);
+      expect(svg).toMatch(/(?:width|height)="1000px"/);
+    }
   });
 
   it('rejeita controles inválidos e não altera os dados recebidos', () => {
