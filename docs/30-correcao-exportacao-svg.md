@@ -38,7 +38,7 @@ Os testes cobrem Bézier de graus 1, 2 e 3, coordenadas pequenas, curvas horizon
 
 ## Limitações
 
-- A validação manual no Firefox foi confirmada pelo solicitante.
+- Exportações SVG linear e cúbica foram validadas manualmente no Firefox, conforme confirmação do solicitante.
 - A abertura automatizada no Firefox não foi possível: o pacote Snap do ambiente falhou ao iniciar porque `snapd.apparmor` não está ativo.
 - Não há workflow de Actions disparado por pull request neste repositório; a suíte local foi executada e o workflow de validação/deploy foi confirmado após o merge em `main`.
 - O servidor de desenvolvimento usado durante a validação local ficou disponível em `http://127.0.0.1:5173/bezier-lab/`.
