@@ -19,7 +19,7 @@ Correção da exportação SVG, com dimensões físicas adequadas para visualiza
 - Algoritmos em `src/mathematics/` preservados; layout geral não alterado.
 - 101 testes aprovados em 14 arquivos, incluindo os 97 da versão anterior.
 - Lint, build, auditoria de dependências e `git diff --check` aprovados; auditoria encontrou zero vulnerabilidades.
-- Validação manual da exportação no Firefox confirmada. A abertura automatizada no Firefox não estava disponível no ambiente de execução por uma falha de confinamento do pacote Snap.
+- Validação manual no Firefox confirmou exportações lineares e cúbicas. A abertura automatizada no Firefox não estava disponível no ambiente de execução por uma falha de confinamento do pacote Snap.
 - Ver [documentação da correção e publicação](docs/30-correcao-exportacao-svg.md).
 
 ## [1.1.0] — 2026-11-30
