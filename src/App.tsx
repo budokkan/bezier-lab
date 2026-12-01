@@ -404,7 +404,7 @@ function App() {
           <button className="restore-button fullscreen-button" type="button" onClick={toggleFullscreen}>
             {isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
           </button>
-          <span className="version-note">Bézier Lab — Academic Edition · v1.1.0</span>
+          <span className="version-note">Bézier Lab — Academic Edition · v1.1.1</span>
         </div>
       </header>
 

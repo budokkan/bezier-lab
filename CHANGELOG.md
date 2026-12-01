@@ -2,6 +2,26 @@
 
 Todas as mudanças notáveis do Bézier Lab são registradas aqui.
 
+## [1.1.1] — 2026-12-01
+
+Correção da exportação SVG, com dimensões físicas adequadas para visualização direta e prévia integrada.
+
+### Corrigido e aprimorado
+
+- Dimensões físicas do SVG separadas do `viewBox`: maior lado de 1000 px, com proporção preservada.
+- Traços e marcadores proporcionais à escala visual, com a paleta definida para curva e elementos de controle.
+- Coordenadas extremas e curvas degeneradas tratadas sem valores não finitos.
+- Prévia SVG atualizada em tempo real na aba de exportação; copiar, baixar e visualizar o código foram preservados.
+- Regressões cobertas por testes para curvas lineares, quadráticas, cúbicas, horizontais, verticais, coincidentes e com/sem controles.
+
+### Preservação e validação
+
+- Algoritmos em `src/mathematics/` preservados; layout geral não alterado.
+- 101 testes aprovados em 14 arquivos, incluindo os 97 da versão anterior.
+- Lint, build, auditoria de dependências e `git diff --check` aprovados; auditoria encontrou zero vulnerabilidades.
+- Validação manual da exportação no Firefox confirmada. A abertura automatizada no Firefox não estava disponível no ambiente de execução por uma falha de confinamento do pacote Snap.
+- Ver [documentação da correção e publicação](docs/30-correcao-exportacao-svg.md).
+
 ## [1.1.0] — 2026-11-30
 
 Academic Edition: reformulação editorial da interface e reorganização da bancada matemática, sem alterações nos algoritmos.

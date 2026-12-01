@@ -5,7 +5,11 @@ export interface SvgViewBox {
   height: number;
   minimumX: number;
   maximumY: number;
+  /** Uniform coordinate divisor used only when finite inputs exceed safe arithmetic. */
+  coordinateScale?: number;
 }
+
+export const DEFAULT_SVG_MAX_SIDE_PX = 1000;
 
 function validateControlPoints(points: readonly Point2D[]): void {
   if (points.length < 2 || points.length > 4) {
@@ -24,8 +28,11 @@ function format(value: number): string {
 export function calculateSvgViewBox(points: readonly Point2D[], paddingRatio = 0.12): SvgViewBox {
   validateControlPoints(points);
   if (!Number.isFinite(paddingRatio) || paddingRatio < 0) throw new RangeError('A margem deve ser finita e não negativa.');
-  const xs = points.map(({ x }) => x);
-  const ys = points.map(({ y }) => y);
+  const maxMagnitude = Math.max(1, ...points.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]));
+  const directExtentsAreSafe = points.every(({ x, y }) => Math.abs(x) <= Number.MAX_VALUE / 4 && Math.abs(y) <= Number.MAX_VALUE / 4);
+  const coordinateScale = directExtentsAreSafe ? 1 : maxMagnitude;
+  const xs = points.map(({ x }) => x / coordinateScale);
+  const ys = points.map(({ y }) => y / coordinateScale);
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
@@ -33,18 +40,29 @@ export function calculateSvgViewBox(points: readonly Point2D[], paddingRatio = 0
   const padding = Math.max(1, maxX - minX, maxY - minY) * paddingRatio;
   const width = Math.max(1, maxX - minX) + 2 * padding;
   const height = Math.max(1, maxY - minY) + 2 * padding;
-  return { width, height, minimumX: minX - padding, maximumY: maxY + padding };
+  return { width, height, minimumX: minX - padding, maximumY: maxY + padding, coordinateScale };
 }
 
 function svgCoordinates(point: Point2D, viewBox: SvgViewBox): Point2D {
-  return { x: point.x - viewBox.minimumX, y: viewBox.maximumY - point.y };
+  const scale = viewBox.coordinateScale ?? 1;
+  return { x: point.x / scale - viewBox.minimumX, y: viewBox.maximumY - point.y / scale };
+}
+
+function physicalDimensions(viewBox: SvgViewBox, maxSidePx: number): { width: number; height: number } {
+  if (!Number.isFinite(maxSidePx) || maxSidePx <= 0) throw new RangeError('O tamanho visual deve ser positivo e finito.');
+  const longestSide = Math.max(viewBox.width, viewBox.height);
+  return {
+    width: maxSidePx * (viewBox.width / longestSide),
+    height: maxSidePx * (viewBox.height / longestSide),
+  };
 }
 
 /** Creates native SVG path commands for the selected Bézier degree. */
 export function createBezierSvgPath(points: readonly Point2D[], viewBox = calculateSvgViewBox(points)): string {
   validateControlPoints(points);
   if (![viewBox.width, viewBox.height, viewBox.minimumX, viewBox.maximumY].every(Number.isFinite)
-    || viewBox.width <= 0 || viewBox.height <= 0) {
+    || viewBox.width <= 0 || viewBox.height <= 0
+    || (viewBox.coordinateScale !== undefined && (!Number.isFinite(viewBox.coordinateScale) || viewBox.coordinateScale <= 0))) {
     throw new RangeError('O viewBox deve conter dimensões positivas e coordenadas finitas.');
   }
   const coordinates = points.map((point) => svgCoordinates(point, viewBox));
@@ -61,19 +79,25 @@ export function createBezierSvg(points: readonly Point2D[], includeControlPoints
   const viewBox = calculateSvgViewBox(points);
   const width = format(viewBox.width);
   const height = format(viewBox.height);
+  const physical = physicalDimensions(viewBox, DEFAULT_SVG_MAX_SIDE_PX);
+  const visualScale = Math.max(viewBox.width, viewBox.height) / DEFAULT_SVG_MAX_SIDE_PX;
+  const strokeWidth = format(2 * visualScale);
+  const markerRadius = format(4 * visualScale);
+  const dashLength = format(6 * visualScale);
+  const dashGap = format(4 * visualScale);
   const path = createBezierSvgPath(points, viewBox);
   const guides = includeControlPoints
     ? `<polyline points="${points.map((point) => {
       const coordinate = svgCoordinates(point, viewBox);
       return `${format(coordinate.x)},${format(coordinate.y)}`;
-    }).join(' ')}" fill="none" stroke="#8292a3" stroke-width="0.04" stroke-dasharray="0.12 0.1" />\n  ${points.map((point, index) => {
+    }).join(' ')}" fill="none" stroke="#66707B" stroke-width="${strokeWidth}" stroke-dasharray="${dashLength} ${dashGap}" />\n  ${points.map((point, index) => {
       const coordinate = svgCoordinates(point, viewBox);
-      return `<circle cx="${format(coordinate.x)}" cy="${format(coordinate.y)}" r="0.07" fill="#f0b86a"><title>P${index}</title></circle>`;
+      return `<circle cx="${format(coordinate.x)}" cy="${format(coordinate.y)}" r="${markerRadius}" fill="#B07D2B"><title>P${index}</title></circle>`;
     }).join('\n  ')}`
     : '';
   const degree = points.length - 1;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="curve-title">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${format(physical.width)}px" height="${format(physical.height)}px" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="curve-title">
   <title id="curve-title">Curva de Bézier de grau ${degree}</title>
-  ${guides ? `${guides}\n  ` : ''}<path d="${path}" fill="none" stroke="#3aafbd" stroke-width="0.06" stroke-linecap="round" stroke-linejoin="round" />
+  ${guides ? `${guides}\n  ` : ''}<path d="${path}" fill="none" stroke="#2F5D7C" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />
 </svg>`;
 }
